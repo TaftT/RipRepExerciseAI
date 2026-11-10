@@ -32,3 +32,16 @@
 **AI vs. my contribution:**
 - AI: wrote the script, picked the pinned commit, ran the data profile.
 - Me: chose RepDB, the data-out-of-repo decision and the download-script approach; supplied the repo link.
+
+---
+
+## Step 2: Scope, sources, and evaluation cases
+**What we did:** Wrote `docs/SCOPE.md` (problem, user, agent task, boundaries, use cases, success criteria, sources, tools, PoC design, eval cases E1-E11, PEAS, risks) and `docs/SOURCES.md` (summaries of RepDB, CDC, HHS, ACSM and the design decision each one drives).
+
+**How it works:** The scope doc is the Assignment 1 proposal. Eval criteria are written so code can check them. SOURCES.md links each rule (8-12 reps, adults 18-64, injury levels, holds in seconds) to the source it comes from.
+
+**How it was tested:** No code. Checked claims against real data and sources: read the CDC page (8-12 reps per set, at least 2 days a week) and extracted the text of the HHS Executive Summary PDF (adult, child, older-adult guidelines). Data counts from `data/raw/exercises.json`: shoulder rule admits 196 exercises with tag-and-no-deltoid, 546 with tag-or-no-deltoid (go easy), 430 with no-deltoid (avoid); 166 exercises have `force_type == "static"`; 19 are in the cardio category. The ACSM figures come from a news summary only and are marked unverified.
+
+**AI vs. my contribution:**
+- AI: drafted the outline, eval table, source summaries, and counted the data; flagged ambiguities (E3 wording, strength goal vs. reps, age scope).
+- Me: problem, user and agent-task definitions; the rep-based progression and ability-based starting prescription; the heavier-load fallback (tempo, reps, hold time); the 18-64 age scope; the 3-5 s per rep estimate; the go-easy vs. avoid injury levels; the weekly-repeat and date/time ideas; chose to use CDC, HHS and ACSM; wrote PEAS and risk entries.
