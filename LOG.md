@@ -45,3 +45,16 @@
 **AI vs. my contribution:**
 - AI: drafted the outline, eval table, source summaries, and counted the data; flagged ambiguities (E3 wording, strength goal vs. reps, age scope).
 - Me: problem, user and agent-task definitions; the rep-based progression and ability-based starting prescription; the heavier-load fallback (tempo, reps, hold time); the 18-64 age scope; the 3-5 s per rep estimate; the go-easy vs. avoid injury levels; the weekly-repeat and date/time ideas; chose to use CDC, HHS and ACSM; wrote PEAS and risk entries.
+
+---
+
+## Step 3: Golem connection check
+**What we did:** Added `exerciseai/config.py` (settings from `.env`) and `check_golem.py` (checks the model list, an embedding call, and a chat call).
+
+**How it works:** The script reads the gateway URL, model name, and key from `.env` and never prints the key. Embeddings use the same OpenAI-compatible gateway as chat, so no separate Ollama server is needed.
+
+**How it was tested:** First run failed: the code defaulted to an Ollama server at `golem:11434`, which refused the connection, and `.env` only defines chat settings (checked variable names only, not values). Listing `/models` on the gateway showed chat models (`Gemma-4-26B-A4B`, `Qwen3.8-Flash-Next`, `Clef`, `Clef-Flash`) and embedding models (`EmbeddingGemma-2`, `Qwen3-Embedding-0.6B/4B/8B`). After pointing embeddings at the gateway, `uv run python check_golem.py` passed all three checks: models listed, embedding call returned 1 vector of 768 dimensions, chat call replied `OK` with usage `prompt_tokens=20, completion_tokens=1, total_tokens=21`.
+
+**AI vs. my contribution:**
+- AI: wrote the config and check script, diagnosed the failure, listed the models.
+- Me: supplied the Golem gateway details in `.env`; chose the model family.

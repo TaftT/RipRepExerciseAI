@@ -70,15 +70,15 @@ A successful final project, for adults 18-64, does the following. Each item is c
 | Source | What | License | Retrieved | Notes |
 |---|---|---|---|---|
 | RepDB free tier (commit 66c4298) | 701 exercises, all with MET values | RepDB Free Tier v1.0: attribution required, no redistribution | 2026-11-10 | Data and vector DB not committed |
-| Golem LLM / embeddings | Gemma-4-26B-A4B | Course server | | Synthetic data only |
+| Golem LLM / embeddings | Gemma-4-26B-A4B (chat), EmbeddingGemma-2 (embeddings) | Course server | 2026-11-10 | Synthetic data only |
 | CDC, "What Counts as Physical Activity for Adults" (page dated Dec 6, 2023) | Muscle strengthening: at least 2 days a week; 8-12 repetitions per set; start with 1 set, 2-3 for more benefit | CDC website; | 2026-11-10 | Quoted from the page |
 | HHS, *Physical Activity Guidelines for Americans*, 2nd ed. (Executive Summary, 2018) | Weekly activity by age group: adults 150-300 min moderate aerobic plus muscle strengthening on 2+ days; ages 6-17: 60 min daily, strengthening 3+ days; older adults add balance training | US government publication;  | 2026-11-10 | Read from the PDF |
 | ACSM 2026 resistance-training position stand | Strength: ~80% 1RM, 2-3 sets; hypertrophy: ~10 sets per muscle group per week; power: 30-70% 1RM | Copyrighted; paraphrase and cite only | | **Secondary source only** (Newswise summary). Verify against the paper before relying on it |
 
 ## 8. Tools, models, and course mechanisms
-- Embeddings: `embeddinggemma:latest` on Ollama (Golem). *Unverified until we test the connection.*
+- Embeddings: `EmbeddingGemma-2` (768 dimensions) through the Golem gateway's OpenAI-compatible `/embeddings` endpoint. Verified 2026-11-10.
 - Vector DB: Chroma (persistent, cosine distance).
-- Chat model: `gemma-4-26B-A4B-it-oQ4e-mtp` via Golem's OpenAI-compatible endpoint. *Unverified until we test the connection.*
+- Chat model: `Gemma-4-26B-A4B` through the Golem gateway's OpenAI-compatible `/chat/completions` endpoint. Verified 2026-11-10. The gateway also lists `Qwen3.8-Flash-Next`, `Clef`, and `Clef-Flash`, which could serve as a comparison condition later.
 - Agent framework: LangGraph. Mechanisms: tool use, retrieval with metadata filters, conditional routing (retry when validation fails), explicit state, tool-round limit.
 - Planned tools:
   - `search_exercises(query, equipment, body_part, difficulty, exclude_areas)`

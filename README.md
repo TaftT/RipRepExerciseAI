@@ -15,7 +15,9 @@ The dataset and the vector database built from it are **not** committed to this 
 ## Setup
 ```sh
 uv sync
-cp .env.example .env   # then fill in Golem details; connect to the Utah Tech Tailnet
+cp .env.example .env   # then fill in the Golem gateway URL, model, and key; connect to the Utah Tech Tailnet
+uv run python download_corpus.py   # fetch the RepDB data into data/raw/
+uv run python check_golem.py       # verify the chat and embedding services
 ```
 
 ## Ingestion / Running / Evaluation
