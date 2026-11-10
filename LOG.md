@@ -103,3 +103,16 @@ Manual testing (run by me after the step): the query "build arm strength without
 **AI vs. my contribution:**
 - AI: wrote the code and tests, and spotted that unilateral exercises need both sides counted.
 - Me: the agent chooses reps and time; the easier/default/harder rep bands (3-7, 8-12, 13-20) and time bands (15-29, 30-49, 50-90); timed sets with tempo; the rest and transition defaults and the agent's freedom to shorten them; calories from active time only; the agent chooses the difficulty filter; the full-body rule (one of each group, unless tagged full_body).
+
+---
+
+## Step 6b: Difficulty guard and architecture diagram
+**What we did:** Added `permitted_difficulties` and `clamp_difficulties` to `exerciseai/filters.py`, and wrote `docs/ARCHITECTURE.md` with Mermaid diagrams of the agent workflow, components and trust boundaries, and the ingestion pipeline.
+
+**How it works:** The agent chooses which difficulties to search, but code never allows `advanced` exercises unless the profile says the user is advanced; an advanced-only request from a beginner falls back to beginner and intermediate. The workflow diagram places the LLM between two code layers: LLM extraction, code builds the constraints, LLM plans with tools, code validates, then respond, refuse, or fail safely.
+
+**How it was tested:** `uv run pytest -q`: 19 passed. The new test checks the clamping cases and that the default constraints admit 642 exercises (298 beginner + 344 intermediate), with all 701 admitted for an advanced user. The diagrams were not rendered or syntax-checked by a tool; they were reviewed by eye and the author judged them correct.
+
+**AI vs. my contribution:**
+- AI: wrote the guard and the diagram draft.
+- Me: decided the agent picks difficulty but code blocks advanced for non-advanced users; no minimum exercise count for full-body requests; kept two LLM calls (understand, then plan); wants the agent to search several times and use different tools to build a thought-out workout; reviewed and approved the diagram.

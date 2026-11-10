@@ -74,6 +74,19 @@ def test_chroma_matches_python_mirror(collection, stored):
         assert chroma_ids(collection, constraints) == python_ids(stored, constraints), constraints
 
 
+def test_advanced_exercises_blocked_unless_user_is_advanced(stored):
+    from exerciseai.filters import clamp_difficulties
+
+    assert clamp_difficulties(None, "beginner") == ("beginner", "intermediate")
+    assert clamp_difficulties(("advanced",), "beginner") == ("beginner", "intermediate")  # falls back
+    assert clamp_difficulties(("beginner", "advanced"), "intermediate") == ("beginner",)
+    assert clamp_difficulties(None, "advanced") == ("beginner", "intermediate", "advanced")
+    default, _ = make_constraints()
+    assert len(python_ids(stored, default)) == 298 + 344  # 59 advanced exercises excluded
+    advanced, _ = make_constraints(experience="advanced")
+    assert len(python_ids(stored, advanced)) == 701
+
+
 def test_search_respects_constraints(stored):
     constraints, _ = make_constraints(
         equipment=["dumbbell"], body_area="upper", injuries=[make_injury("shoulder", "avoid")],

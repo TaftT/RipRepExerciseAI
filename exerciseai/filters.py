@@ -124,12 +124,26 @@ class Constraints:
         return True
 
 
+def permitted_difficulties(experience: str) -> tuple[str, ...]:
+    """The agent picks difficulties, but code never allows advanced exercises unless the user is advanced."""
+    if experience == "advanced":
+        return ("beginner", "intermediate", "advanced")
+    return ("beginner", "intermediate")
+
+
+def clamp_difficulties(requested: tuple[str, ...] | None, experience: str) -> tuple[str, ...]:
+    permitted = permitted_difficulties(experience)
+    chosen = tuple(d for d in (requested or permitted) if d in permitted)
+    return chosen or permitted
+
+
 def make_constraints(
     equipment: list[str] | None = None,
     body_area: str = "full",
     difficulties: tuple[str, ...] | None = None,
     injuries: list[Injury] | None = None,
     known_equipment: set[str] | None = None,
+    experience: str = "beginner",
 ) -> tuple[Constraints, list[str]]:
     """Build constraints from user-facing values; also return equipment words we could not map."""
     if body_area not in BODY_AREAS:
@@ -141,7 +155,7 @@ def make_constraints(
     constraints = Constraints(
         equipment=tuple(values) if values is not None else None,
         body_parts=BODY_AREAS[body_area],
-        difficulties=difficulties,
+        difficulties=clamp_difficulties(difficulties, experience),
         injuries=tuple(injuries or ()),
     )
     return constraints, unknown
