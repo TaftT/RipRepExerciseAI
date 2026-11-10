@@ -1,0 +1,83 @@
+"""Filter tests against the real corpus and the local Chroma store (no network needed)."""
+
+import pytest
+
+from exerciseai import corpus, store
+from exerciseai.filters import (
+    Constraints,
+    UnsupportedInjury,
+    equipment_values,
+    make_constraints,
+    make_injury,
+)
+
+
+@pytest.fixture(scope="module")
+def collection():
+    return store.open_collection()
+
+
+@pytest.fixture(scope="module")
+def stored(collection):
+    result = collection.get(include=["metadatas"])
+    return dict(zip(result["ids"], result["metadatas"], strict=True))
+
+
+def chroma_ids(collection, constraints):
+    return set(collection.get(where=constraints.where(), include=[])["ids"])
+
+
+def python_ids(stored, constraints):
+    return {i for i, meta in stored.items() if constraints.allows(meta)}
+
+
+def known_equipment():
+    return {corpus.equipment(e) for e in corpus.load_exercises()}
+
+
+def test_equipment_mapping():
+    values, unknown = equipment_values(["Dumbbells", "resistance bands", "pull-up bar", "hoverboard"], known_equipment())
+    assert values == ["bodyweight", "dumbbell", "pull_up_bar", "resistance_band"]
+    assert unknown == ["hoverboard"]
+    assert equipment_values(["bands"], known_equipment())[0] == ["bodyweight", "loop_band", "resistance_band"]
+
+
+def test_unsupported_injury_fails_safely():
+    with pytest.raises(UnsupportedInjury):
+        make_injury("knee", "avoid")
+
+
+def test_shoulder_counts_match_documented_numbers(stored):
+    assert len(python_ids(stored, Constraints(injuries=(make_injury("shoulder", "go_easy"),)))) == 546
+    assert len(python_ids(stored, Constraints(injuries=(make_injury("shoulder", "avoid"),)))) == 430
+
+
+def test_chroma_matches_python_mirror(collection, stored):
+    equipment, _ = equipment_values(["dumbbell"], known_equipment())
+    cases = [
+        Constraints(),
+        Constraints(equipment=("bodyweight",)),
+        Constraints(equipment=tuple(equipment)),
+        Constraints(body_parts=("chest", "back")),
+        Constraints(difficulties=("beginner", "intermediate")),
+        Constraints(injuries=(make_injury("shoulder", "go_easy"),)),
+        Constraints(injuries=(make_injury("shoulder", "avoid"),)),
+        make_constraints(
+            equipment=["dumbbell"],
+            body_area="upper",
+            difficulties=("beginner", "intermediate"),
+            injuries=[make_injury("shoulder", "avoid")],
+            known_equipment=known_equipment(),
+        )[0],
+    ]
+    for constraints in cases:
+        assert chroma_ids(collection, constraints) == python_ids(stored, constraints), constraints
+
+
+def test_search_respects_constraints(stored):
+    constraints, _ = make_constraints(
+        equipment=["dumbbell"], body_area="upper", injuries=[make_injury("shoulder", "avoid")],
+        known_equipment=known_equipment(),
+    )
+    rows = store.search("press overhead", top_k=10, where=constraints.where())
+    assert rows and all(constraints.allows(row["metadata"]) for row in rows)

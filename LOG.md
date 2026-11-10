@@ -75,3 +75,18 @@
 **AI vs. my contribution:**
 - AI: wrote the code and ran the queries.
 - Me: decided one record per exercise, to include `tips_en`, English only, the file layout, and the `uv`/flat-package structure.
+
+---
+
+## Step 5: Filter layer
+**What we did:** Wrote `exerciseai/filters.py` (constraints to Chroma filter, plus a Python mirror) and `tests/test_filters.py`. Added pytest as a dev dependency.
+
+**How it works:** `Constraints` holds allowed equipment, body parts, difficulties, and injuries. `where()` builds the Chroma filter applied before ranking; `allows()` applies the same rule to an exercise's metadata so a validator can reuse it later. Equipment words are mapped to dataset values (bodyweight is always allowed; unknown words are reported, not ignored). Body areas map to body-part values, and `full_body` exercises count toward upper, lower, and core. The injury rule has two levels: go easy (shoulder_safe tag, or no deltoid listed) and avoid (no deltoid listed). Only the shoulder is defined; any other area raises `UnsupportedInjury` so the agent can fail safely.
+
+**How it was tested:** `uv run pytest -v`: 5 passed. They check equipment mapping, the unsupported-injury failure, the documented shoulder counts (546 go easy, 430 avoid), that the Chroma filter and the Python mirror return identical exercise sets for 8 constraint combinations over all 701 exercises, and that a filtered search returns only allowed exercises. A first run failed because my test expected `loop_band` for "resistance bands"; the code was right (loop bands are a separate item) and the test was corrected. Demo queries: in avoid mode every result lists no deltoid; in go-easy mode results include `dumbbell-bench-pull` and `dumbbell-floor-press` (deltoid listed, tagged shoulder_safe), as designed. Observed limitation: `clap-push-ups` passes the avoid rule because the dataset lists no deltoid for it, although a clapping push-up plainly loads the shoulder. `chin-tuck-hold` (neck mobility) appears for an upper-body request because it is labeled `full_body`.
+
+
+Manual testing (run by me after the step): the query "build arm strength without equipment" returned dumbbell, EZ-bar and pull-up-bar exercises when run without `--equipment`, because embedding search does not understand negation, so equipment must be a filter, not query text. `query_chroma.py` was then changed to build its filter with the same `make_constraints` code as the agent (`--equipment`, `--body-area`, `--difficulty`, `--injury AREA:LEVEL`). Observed with it: `--equipment bodyweight` returned only bodyweight exercises; shoulder `go_easy` returned dumbbell presses that list a deltoid but carry the tag; shoulder `avoid` returned `clap-push-ups` as its top result (no deltoid listed in the data); `--injury knee:avoid` exited with a clear unsupported-injury error; an unrecognized equipment word (`hoverboard`) was reported on stderr and ignored, leaving bodyweight exercises only.
+**AI vs. my contribution:**
+- AI: wrote the filter code and tests, ran the demo, found the `clap-push-ups` case.
+- Me: the go-easy vs. avoid injury levels; allowing `full_body` for upper-body requests; shoulder-only injury scope for the PoC; the requirement that a full-body workout cover other body parts.

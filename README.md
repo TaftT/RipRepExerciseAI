@@ -23,7 +23,8 @@ uv run python check_golem.py       # verify the chat and embedding services
 ## Ingestion
 ```sh
 uv run python ingest.py
-uv run python query_chroma.py --equipment dumbbell "dumbbell exercise for chest and triceps"
+uv run python query_chroma.py --equipment dumbbells --body-area upper "press and pull strength"
+uv run python query_chroma.py --equipment dumbbells --body-area upper --injury shoulder:avoid "pressing exercise"
 ```
 `ingest.py` embeds each exercise (English name, description, instructions, tips, muscles, equipment) with `EmbeddingGemma-2` and stores it in a local Chroma collection (`.chroma/`, cosine distance). Filterable fields (equipment, body part, difficulty, muscles, tags, MET) are stored as metadata.
 
