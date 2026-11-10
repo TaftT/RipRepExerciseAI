@@ -1,0 +1,15 @@
+# Secrets
+.env
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# RepDB license (term 3): no redistribution of the dataset or derived datasets
+data/raw/
+.chroma/
+
+# Local runtime state and traces (may contain dataset text or user data)
+traces/
+profiles/
