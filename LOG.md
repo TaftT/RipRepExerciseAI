@@ -90,3 +90,16 @@ Manual testing (run by me after the step): the query "build arm strength without
 **AI vs. my contribution:**
 - AI: wrote the filter code and tests, ran the demo, found the `clap-push-ups` case.
 - Me: the go-easy vs. avoid injury levels; allowing `full_body` for upper-body requests; shoulder-only injury scope for the PoC; the requirement that a full-body workout cover other body parts.
+
+---
+
+## Step 6: Prescription and calculation tools
+**What we did:** Wrote `exerciseai/prescription.py` and `tests/test_prescription.py`: the rep and time bands, a validator, `estimate_duration`, `calculate_calories`, and `plan_calories`.
+
+**How it works:** The model declares a level (easier, default, harder) for each exercise and picks reps or seconds, tempo, rest, and transition inside that level's band; code rejects anything outside it. Static holds must use seconds. Duration adds work, rests, a 15 s side switch for one-sided exercises (179 of 701), and pauses between exercises, and can be recomputed at another tempo for sensitivity. Calories use active time only. Bands, caps, and the timing assumptions are listed in `docs/SOURCES.md` section 6; only the 8-12 default comes from a source.
+
+**How it was tested:** `uv run pytest -q`: 18 passed (5 filter, 13 prescription). Expected values were worked out by hand first: 3 sets x 10 reps x 4 s with 60 s rests is 120 s work + 120 s rest = 4.0 min; adding a 2 x 30 s plank with 45 s rest and a 30 s pause gives 375 s = 6.25 min; a one-sided step-up, 2 sets x 10 reps at 3 s, is 120 s work + 90 s rest = 210 s; tempo 3 s and 5 s on the push-up case give 210 s and 270 s; 6 MET x 70 kg x 20 min = 140.0 kcal.
+
+**AI vs. my contribution:**
+- AI: wrote the code and tests, and spotted that unilateral exercises need both sides counted.
+- Me: the agent chooses reps and time; the easier/default/harder rep bands (3-7, 8-12, 13-20) and time bands (15-29, 30-49, 50-90); timed sets with tempo; the rest and transition defaults and the agent's freedom to shorten them; calories from active time only; the agent chooses the difficulty filter; the full-body rule (one of each group, unless tagged full_body).

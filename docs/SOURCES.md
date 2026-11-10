@@ -55,3 +55,19 @@ When a user needs "harder", or a heavier load isn't available (bodyweight, no he
 - With no information, use the CDC default of 8-12 repetitions.
 - If the user reports a maximum below 8 (e.g. "I managed 4 push-ups"), prescribe a little above it (for example 5-6) instead of 8-12, then move toward 8-12 as the user gives feedback such as "6 push-ups was too easy." The "+1 to +2" step is our starting guess and will be tuned from feedback.
 - Never prescribe more than the bounds we set for reps, sets and hold time [bounds TBD].
+
+## 6. Prescription bands and timing (our assumptions, enforced by code)
+The model declares a level and picks numbers; `exerciseai/prescription.py` rejects numbers outside the level's band. **Only the 8-12 default repetition band comes from a source (CDC); everything else is a project assumption.**
+
+| Item | Easier | Default | Harder |
+|---|---|---|---|
+| Repetitions per set | 3-7 | 8-12 (CDC) | 13-20 |
+| Timed set or hold (seconds) | 15-29 | 30-49 | 50-90 |
+
+- **Raised caps** when the user explicitly asks for harder: 30 reps, 120 s, 4 sets (otherwise 1-3 sets).
+- **Tempo:** 3-5 s per repetition (4 s when unspecified). A timed set of repetitions (e.g. 30 s of sit-ups at 3 s each) implies 10 reps.
+- **Rest between sets:** 15-90 s (60 s typical). **Pause between exercises:** 15-60 s (30 s typical). The agent may choose less where little is needed.
+- **One-sided exercises** (179 of 701 carry `is_unilateral`): work time counts both sides, with a fixed 15 s switch between sides.
+- **Calories:** MET x kg x hours over active work time only; rest and pauses are not counted. [Cite the source of the MET formula, e.g. the Compendium of Physical Activities, after reading it.]
+- **Difficulty filter:** chosen by the agent from what the user tells it, but code blocks `advanced` exercises unless the profile says the user is advanced.
+
