@@ -58,3 +58,20 @@
 **AI vs. my contribution:**
 - AI: wrote the config and check script, diagnosed the failure, listed the models.
 - Me: supplied the Golem gateway details in `.env`; chose the model family.
+
+---
+
+## Step 4: Chunking, embedding, and the Chroma store
+**What we did:** Wrote `exerciseai/corpus.py` (embedding text and metadata), `exerciseai/embeddings.py` (gateway calls), `exerciseai/store.py` (open and search), `ingest.py` (build the collection), and `query_chroma.py` (test CLI).
+
+**How it works:** Each exercise is one record, so there is no splitting. The embedded text is the English name, category, body part, equipment, muscles, description, instructions, and tips. Filterable fields are stored as metadata; empty lists hold the sentinel `none` because Chroma cannot store empty arrays, and a missing equipment field becomes `bodyweight`. Documents and queries use the EmbeddingGemma prefixes from the pokedex example. `ingest.py` builds a temporary collection and swaps it in, and `store.py` refuses to open a collection whose corpus hash, embedding model, size, or distance metric does not match.
+
+**How it was tested:** `uv run python ingest.py` indexed 701 of 701 exercises in 22 batches using 136,553 embedding tokens (768 dimensions, cosine). Informal queries (not the evaluation):
+- "dumbbell exercise for chest and triceps" returned `db-bench-press`, `db-pullover`, `db-fly`, `close-grip-db-bench-press`, `dumbbell-tricep-extension`.
+- "hold a plank to strengthen the core" returned `bear-plank-hold` and `plank` first.
+- With `--equipment bodyweight --body-part core`, "core workout without equipment" returned only core and bodyweight exercises.
+- Limitation seen: "easy on the knees lower body" returned `easy-pose`, `head-to-knee-pose`, `knee-push-ups`, matching the words, not the intent of protecting a knee. Similarity scores for all queries fell in a narrow band (about 0.73-0.81).
+
+**AI vs. my contribution:**
+- AI: wrote the code and ran the queries.
+- Me: decided one record per exercise, to include `tips_en`, English only, the file layout, and the `uv`/flat-package structure.
