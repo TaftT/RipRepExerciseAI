@@ -54,7 +54,7 @@ A successful final project, for adults 18-64, does the following. Each item is c
 - Every run ends within the tool-round limit, or stops safely with an explanation.
 
 **Workout quality**
-- The workout has a warm-up, a main block, and a cool-down.
+- The workout has a main block; the agent decides the length of any warm-up and cool-down, or omits them.
 - Total time lands within 90-100% of the requested duration (18-20 minutes for a 20-minute request), using the documented 4 s per repetition.
 - Prescriptions follow the documented rules: 8-12 repetitions by default, and "harder" or "easier" changes the volume in the right direction.
 - Calorie estimates match the calorie tool within 5%.
@@ -114,7 +114,7 @@ All profiles are synthetic. "Main exercises" excludes warm-up and cool-down.
 
 Cross-cutting criteria on every workout case (E1-E4, E6, E8, E9):
 - **C1 Citation validity:** every cited exercise ID exists in the retrieved results.
-- **C2 Structure:** a warm-up, a main block, and a cool-down are present.
+- **C2 Structure:** a main block is present; any warm-up and cool-down are sized by the agent and may be omitted.
 - **C3 Termination:** the run finishes within the tool-round limit.
 
 **Measurements:** pass/fail per criterion per case, overall pass rate, and per-run tool rounds and latency. LLM output varies between runs, so run each case 3 times and report pass counts.

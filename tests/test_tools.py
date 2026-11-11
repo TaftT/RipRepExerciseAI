@@ -1,0 +1,154 @@
+"""Tests for the plan checker and the five tools (no network: the query embedding is faked)."""
+
+import json
+
+import pytest
+
+from exerciseai import corpus, embeddings, prescription
+from exerciseai.filters import make_constraints, make_injury
+from exerciseai.plan_check import check_plan
+from exerciseai.prescription import Item
+from exerciseai.profile import load_profile
+from exerciseai.request import build_constraints
+from exerciseai.tools import make_tools
+from exerciseai.understand import Understanding
+
+
+@pytest.fixture(autouse=True)
+def fake_query_embedding(monkeypatch):
+    monkeypatch.setattr(embeddings, "embed_query", lambda query: [0.1] * embeddings.DIMENSIONS)
+
+
+def known():
+    return {corpus.equipment(e) for e in corpus.load_exercises()}
+
+
+def resolve(profile_id="alex", **understood):
+    profile = load_profile(profile_id)
+    return profile, build_constraints(profile, Understanding(intent="workout", **understood), known())
+
+
+def tool_map(profile, resolved):
+    return {t.name: t for t in make_tools(resolved, profile)}
+
+
+def call(tool, **kwargs):
+    return json.loads(tool.invoke(kwargs))
+
+
+def plan_item(exercise_id, section="main", level="default", sets=2, reps=10, tempo_s=4, **kw):
+    return {"exercise_id": exercise_id, "section": section, "level": level, "sets": sets, "reps": reps,
+            "tempo_s": tempo_s, "rest_s": 60, "transition_s": 30, **kw}
+
+
+def full_body_exercise():
+    return next(e["id"] for e in corpus.load_exercises()
+                if e["body_part"] == "full_body" and not e.get("equipment") and e.get("difficulty") == "beginner")
+
+
+def test_five_tools_and_no_constraint_arguments():
+    profile, resolved = resolve()
+    tools = make_tools(resolved, profile)
+    assert [t.name for t in tools] == ["search_exercises", "get_exercise_details", "estimate_duration", "calculate_calories", "check_plan"]
+    exposed = {name for t in tools for name in t.args_schema.model_json_schema()["properties"]}
+    assert not exposed & {"constraints", "weight_kg", "equipment", "injuries", "difficulties", "duration_minutes"}
+
+
+def test_search_only_returns_allowed_exercises():
+    profile, resolved = resolve(body_area="upper", injuries=[{"area": "shoulder", "level": "avoid"}])
+    result = call(tool_map(profile, resolved)["search_exercises"], query="press", top_k=15)
+    assert 0 < len(result["results"]) <= 15
+    facts = prescription.facts()
+    assert all(resolved.constraints.allows(corpus.metadata(facts[r["id"]])) for r in result["results"])
+
+
+def test_search_narrowing_but_not_widening():
+    profile, resolved = resolve(body_area="upper")
+    search = tool_map(profile, resolved)["search_exercises"]
+    narrowed = call(search, query="strength", body_part="chest", top_k=5)
+    assert narrowed["results"] and {r["body_part"] for r in narrowed["results"]} == {"chest"}
+    assert "error" in call(search, query="squat", body_part="upper_legs")
+    assert len(call(search, query="x" * 5000, top_k=999)["results"]) <= 15
+
+
+def test_search_failure_is_returned_not_raised(monkeypatch):
+    def broken(*a, **k):
+        raise ConnectionError("down")
+
+    monkeypatch.setattr("exerciseai.store.search", broken)
+    profile, resolved = resolve()
+    assert "error" in call(tool_map(profile, resolved)["search_exercises"], query="squat")
+
+
+def test_details_respect_constraints():
+    profile, resolved = resolve("alex", equipment=[])  # no equipment today
+    details = tool_map(profile, resolved)["get_exercise_details"]
+    assert call(details, exercise_id="push-up")["instructions"]
+    barbell = next(e["id"] for e in corpus.load_exercises() if e.get("equipment") == "barbell" and e.get("difficulty") == "beginner")
+    assert "not available" in call(details, exercise_id=barbell)["error"]
+    assert "error" in call(details, exercise_id="nope")
+
+
+def test_duration_and_calories_tools():
+    profile, resolved = resolve()
+    tools = tool_map(profile, resolved)
+    plan = [plan_item("push-up", sets=3, tempo_s=4)]
+    timing = call(tools["estimate_duration"], items=plan)
+    assert timing["minutes"] == 4.0 and timing["minutes_at_3s_per_rep"] == 3.5 and timing["errors"] == []
+    assert call(tools["estimate_duration"], items=[plan_item("nope")])["errors"]
+    calories = call(tools["calculate_calories"], items=plan)  # push-up MET 5.0, 70 kg, 120 s of work
+    assert calories["total_kcal"] == pytest.approx(5.0 * 70 * 120 / 3600, abs=0.1)
+
+
+def test_check_plan_passes_a_good_full_body_plan():
+    profile, resolved = resolve(duration_minutes=None)
+    plan = [plan_item("push-up"), plan_item("bodyweight-squat"), plan_item("plank", level="default", reps=None, seconds=30, tempo_s=None)]
+    result = call(tool_map(profile, resolved)["check_plan"], items=plan)
+    assert result["ok"], result["errors"]
+
+
+def test_check_plan_catches_each_rule():
+    constraints, _ = make_constraints(equipment=[], known_equipment=known())
+    upper_only = [Item("push-up", "default", 2, reps=10, tempo_s=4)]
+    assert any("lower" in e and "core" in e for e in check_plan(upper_only, constraints).errors)
+    assert check_plan(upper_only, constraints, body_area="upper").ok
+    barbell = next(e["id"] for e in corpus.load_exercises() if e.get("equipment") == "barbell" and e.get("difficulty") == "beginner")
+    assert any("barbell" in e for e in check_plan([Item(barbell, "default", 2, reps=10)], constraints, body_area="upper").errors)
+    assert any("main block" in e for e in check_plan([Item("push-up", "default", 2, reps=10, section="warmup")], constraints, body_area="upper").errors)
+    assert any("outside" in e for e in check_plan([Item("push-up", "easier", 2, reps=10)], constraints, body_area="upper").errors)
+    slow = check_plan(upper_only, constraints, duration_minutes=20, body_area="upper")
+    assert any("between 18.0 and 20" in e for e in slow.errors)  # the plan lasts 2.33 minutes (80 s of work + 60 s of rest)
+
+
+def test_check_plan_duration_window_and_sensitivity():
+    constraints, _ = make_constraints(equipment=[], known_equipment=known())
+    plan = [Item("push-up", "default", 3, reps=10, tempo_s=4, rest_s=60)]  # exactly 4.0 minutes
+    ok = check_plan(plan, constraints, duration_minutes=4, body_area="upper")
+    assert ok.ok and (ok.minutes, ok.minutes_at_3s, ok.minutes_at_5s) == (4.0, 3.5, 4.5)
+    assert not check_plan(plan, constraints, duration_minutes=5, body_area="upper").ok  # 4.0 < 4.5 (90% of 5)
+    assert not check_plan(plan, constraints, duration_minutes=3, body_area="upper").ok  # 4.0 > 3
+
+
+def test_full_body_tagged_exercise_counts_for_every_group():
+    constraints, _ = make_constraints(equipment=[], known_equipment=known())
+    item = Item(full_body_exercise(), "default", 2, reps=10)
+    assert check_plan([item], constraints, body_area="full").ok
+
+
+def test_injury_rules_apply_inside_check_plan():
+    constraints, _ = make_constraints(equipment=[], injuries=[make_injury("shoulder", "avoid")], known_equipment=known())
+    deltoid = next(e["id"] for e in corpus.load_exercises()
+                   if "anterior_deltoid" in e.get("primary_muscles", []) and not e.get("equipment") and e.get("difficulty") == "beginner")
+    errors = check_plan([Item(deltoid, "default", 2, reps=10)], constraints, body_area="upper").errors
+    assert any("loads the shoulder" in e for e in errors)
+
+
+def test_duplicates_allowed_and_one_sided_listing_warns():
+    constraints, _ = make_constraints(equipment=[], known_equipment=known())
+    twice = [Item("push-up", "default", 2, reps=10), Item("push-up", "default", 2, reps=10)]
+    result = check_plan(twice, constraints, body_area="upper")
+    assert result.ok and not result.warnings
+    one_sided = next(e["id"] for e in corpus.load_exercises()
+                     if e.get("is_unilateral") and not e.get("equipment") and e.get("force_type") != "static" and e.get("difficulty") == "beginner")
+    both = [Item(one_sided, "default", 2, reps=10), Item(one_sided, "default", 2, reps=10)]
+    assert check_plan(both, constraints, body_area="full").warnings

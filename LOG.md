@@ -131,3 +131,16 @@ Manual testing (run by me after the step): the query "build arm strength without
 **AI vs. my contribution:**
 - AI: drafted the prompt, wrote the code and tests, ran the live check, found the barbell contradiction.
 - Me: the message overrides the profile (including clearing an injury); kept two LLM calls; the profile fields; edited the prompt and added the `exercise_question` intent; ran their own manual tests.
+
+---
+
+## Step 7b: The plan checker and the five tools
+**What we did:** Added `exerciseai/plan_check.py` (the validator), `exerciseai/tools.py` (five LangChain tools), `tests/test_tools.py`. Changed `Constraints` to expose `explain()` (the reasons an exercise is blocked) with `allows()` as its mirror, added a `section` field (warmup, main, cooldown) and `item_calories` to `prescription.py`, and a `body_area` field to `Resolved`.
+
+**How it works:** The tools are created per run, so the constraints, the profile's weight, and the requested duration live inside them; none of those are tool arguments, so the model cannot see or change them. `search_exercises` filters in Chroma before ranking and may only narrow by body part. `get_exercise_details` refuses exercises that fail the constraints. `estimate_duration` and `calculate_calories` take the draft plan (calories use the profile's weight). `check_plan` runs the same validator the final node will use: bands for the declared level, every id real and allowed (with the reason in the error), at least one main item, full-body coverage (upper, lower, core; a `full_body` exercise counts for all), and the 90-100% duration window. Warm-up and cool-down are optional. Duplicate exercises are allowed; listing a one-sided exercise twice produces a warning because both sides are already counted. Tool errors (for example a failed search) come back as JSON text so the model can recover.
+
+**How it was tested:** Probe before writing the tools (scratch script, not in the repo): the gateway model supports native tool calling, returned 3 parallel tool calls in one reply, and kept calling tools after results. `uv run pytest -q`: 40 passed (12 new; the query embedding is faked so no network is needed). They check the tool list and that no constraint, weight, or duration is a tool argument, search results all pass the constraints, narrowing works and widening is refused, a failing search returns an error instead of raising, details refuse a barbell exercise for a no-equipment user, duration (4.0 min, and 3.5 and 4.5 at 3 s and 5 s) and calories (5.0 MET x 70 kg x 120 s), and each checker rule. Live demo with real embeddings for the profile `sam` (shoulder go easy): the search returned allowed core exercises, and `check_plan` rejected a 3-exercise plan with "total time is 6.93 min but it must be between 9.0 and 10 min" (hand check: 416 s = 6.93 min) and reported 6.2 and 7.67 min at 3 s and 5 s tempo; calories were 28.6 kcal using Sam's 82 kg. Nothing has been run with the model choosing the tools yet.
+
+**AI vs. my contribution:**
+- AI: wrote the tools, the checker, and the tests.
+- Me: tool-round limit 8 and up to 8 tool calls per round; five tools; warm-up and cool-down optional and sized by the agent; `section` field; calories from the plan with the profile's weight; duplicates allowed.

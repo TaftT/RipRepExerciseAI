@@ -112,20 +112,25 @@ class Constraints:
                 conditions.append(_any_of([{"tags": {"$contains": area["tag"]}}, _muscle_free(area)]))
         return _all_of(conditions) if conditions else None
 
-    def allows(self, meta: dict) -> bool:
+    def explain(self, meta: dict) -> list[str]:
+        """Reasons this exercise is not allowed; empty means allowed. `allows` is the Python mirror of `where`."""
+        reasons = []
         if self.equipment is not None and meta["equipment"] not in self.equipment:
-            return False
+            reasons.append(f"needs {meta['equipment']}, which the user does not have")
         if self.body_parts is not None and meta["body_part"] not in self.body_parts:
-            return False
+            reasons.append(f"body part {meta['body_part']} is outside the requested area")
         if self.difficulties is not None and meta["difficulty"] not in self.difficulties:
-            return False
+            reasons.append(f"difficulty {meta['difficulty']} is not permitted for this user")
         for injury in self.injuries:
             area = INJURY_AREAS[injury.area]
             uses_area = any(m in meta["muscles"] for m in area["muscles"])
             tagged = area["tag"] in meta["tags"]
             if uses_area and not (injury.level == "go_easy" and tagged):
-                return False
-        return True
+                reasons.append(f"loads the {injury.area} (injury level: {injury.level.replace('_', ' ')})")
+        return reasons
+
+    def allows(self, meta: dict) -> bool:
+        return not self.explain(meta)
 
 
 def permitted_difficulties(experience: str) -> tuple[str, ...]:

@@ -14,6 +14,7 @@ from functools import lru_cache
 from . import corpus
 
 LEVELS = ("easier", "default", "harder")
+SECTIONS = ("warmup", "main", "cooldown")
 REP_BANDS = {"easier": (3, 7), "default": (8, 12), "harder": (13, 20)}
 HOLD_BANDS = {"easier": (15, 29), "default": (30, 49), "harder": (50, 90)}  # seconds
 TEMPO_RANGE = (3.0, 5.0)  # seconds per repetition
@@ -37,6 +38,7 @@ class Item:
     rest_s: int = 60
     transition_s: int = 30  # pause after this exercise, before the next one
     reason: str = ""
+    section: str = "main"
 
 
 @lru_cache(maxsize=1)
@@ -56,6 +58,8 @@ def validate_item(item: Item, asked_harder: bool = False) -> list[str]:
     name = item.exercise_id
     if item.level not in LEVELS:
         return [f"{name}: level must be one of {LEVELS}"]
+    if item.section not in SECTIONS:
+        return [f"{name}: section must be one of {SECTIONS}"]
     if (item.reps is None) == (item.seconds is None):
         return [f"{name}: give exactly one of reps or seconds"]
 
@@ -126,11 +130,12 @@ def calculate_calories(met: float, weight_kg: float, minutes: float) -> float:
     return met * weight_kg * minutes / 60
 
 
+def item_calories(item: Item, weight_kg: float) -> float:
+    """Active time only (rest and transitions are not counted), at the exercise's own MET."""
+    exercise = facts()[item.exercise_id]
+    seconds = item.sets * _sides(exercise) * _work_per_set(item, None)
+    return calculate_calories(float(exercise["met"]), weight_kg, seconds / 60)
+
+
 def plan_calories(items: list[Item], weight_kg: float) -> float:
-    """Active time only (rest and transitions are not counted), each exercise at its own MET."""
-    total = 0.0
-    for item in items:
-        exercise = facts()[item.exercise_id]
-        seconds = item.sets * _sides(exercise) * _work_per_set(item, None)
-        total += calculate_calories(float(exercise["met"]), weight_kg, seconds / 60)
-    return total
+    return sum(item_calories(item, weight_kg) for item in items)

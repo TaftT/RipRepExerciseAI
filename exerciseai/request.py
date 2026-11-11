@@ -14,6 +14,7 @@ LEVEL_WORDS = {"go_easy": "go easy", "avoid": "avoid"}
 @dataclass(frozen=True)
 class Resolved:
     constraints: Constraints
+    body_area: str
     duration_minutes: int | None
     asked_harder: bool
     asked_easier: bool
@@ -48,6 +49,7 @@ def build_constraints(profile: Profile, understood: Understanding, known_equipme
         notes.append(f"I did not recognize this equipment and will not use it: {', '.join(unknown)}.")
     return Resolved(
         constraints=constraints,
+        body_area=understood.body_area or "full",
         duration_minutes=understood.duration_minutes,
         asked_harder=understood.asked_harder,
         asked_easier=understood.asked_easier,
