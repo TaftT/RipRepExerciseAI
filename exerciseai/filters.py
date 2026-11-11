@@ -52,8 +52,12 @@ class Injury:
             raise ValueError(f"level must be one of {INJURY_LEVELS}")
 
 
+def normalize_area(area: str) -> str:
+    return area.strip().lower().removesuffix("s")
+
+
 def make_injury(area: str, level: str) -> Injury:
-    return Injury(area.strip().lower().removesuffix("s"), level)
+    return Injury(normalize_area(area), level)
 
 
 def equipment_values(names: list[str], known: set[str]) -> tuple[list[str], list[str]]:

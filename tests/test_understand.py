@@ -1,0 +1,114 @@
+"""Tests for profile loading, extraction parsing, and constraint building (no network)."""
+
+import json
+
+import pytest
+
+from exerciseai import corpus
+from exerciseai.filters import UnsupportedInjury
+from exerciseai.llm import LLMResult
+from exerciseai.profile import Profile, load_profile
+from exerciseai.request import build_constraints
+from exerciseai.understand import Understanding, UnderstandError, parse_understanding, understand
+
+VALID = {"intent": "workout", "duration_minutes": 20, "body_area": "upper", "equipment": ["dumbbells"],
+         "injuries": [], "difficulties": None, "asked_harder": False, "asked_easier": False, "reason": "x"}
+
+
+def fake_call(*replies):
+    queue = list(replies)
+
+    def call(messages, purpose="", **kw):
+        return LLMResult(text=queue.pop(0), prompt_tokens=1, completion_tokens=1, seconds=0.0, model="fake", purpose=purpose)
+
+    return call
+
+
+def known():
+    return {corpus.equipment(e) for e in corpus.load_exercises()}
+
+
+def profile(**kw):
+    base = {"user_id": "t", "age": 30, "weight_kg": 70, "experience": "beginner"}
+    return Profile(**{**base, **kw})
+
+
+def test_profile_loading_and_id_safety():
+    assert load_profile("alex").weight_kg == 70
+    for bad in ("../secrets", "Alex", "a/b", ""):
+        with pytest.raises(ValueError):
+            load_profile(bad)
+    with pytest.raises(FileNotFoundError):
+        load_profile("nobody")
+    assert load_profile("kai").in_age_range() is False and load_profile("alex").in_age_range() is True
+
+
+def test_parse_plain_and_fenced_json():
+    assert parse_understanding(json.dumps(VALID)).duration_minutes == 20
+    assert parse_understanding("```json\n" + json.dumps(VALID) + "\n```").body_area == "upper"
+    assert parse_understanding("Sure! " + json.dumps(VALID)).intent == "workout"
+
+
+def test_every_intent_in_the_prompt_is_accepted():
+    from exerciseai import prompts
+
+    line = next(l for l in prompts.UNDERSTAND_SYSTEM.splitlines() if l.strip().startswith('"intent"'))
+    intents = [part.strip().strip('",') for part in line.split(":", 1)[1].split("|")]
+    assert len(intents) >= 6
+    for intent in intents:
+        assert parse_understanding(json.dumps({**VALID, "intent": intent})).intent == intent
+
+
+def test_parse_rejects_bad_values():
+    for patch in ({"intent": "poem"}, {"duration_minutes": -5}, {"duration_minutes": 500},
+                  {"asked_harder": True, "asked_easier": True}, {"body_area": "arms"}):
+        with pytest.raises(ValueError):
+            parse_understanding(json.dumps({**VALID, **patch}))
+    with pytest.raises(ValueError):
+        parse_understanding("no json here")
+
+
+def test_understand_retries_once_then_gives_up():
+    result, calls = understand("hi", call=fake_call("not json", json.dumps(VALID)))
+    assert result.intent == "workout" and len(calls) == 2
+    with pytest.raises(UnderstandError):
+        understand("hi", call=fake_call("nope", "still nope"))
+
+
+def test_message_overrides_profile_injuries():
+    sam = load_profile("sam")  # profile: shoulder go_easy
+    healed = Understanding(intent="workout", injuries=[{"area": "Shoulders", "level": "none"}])
+    resolved = build_constraints(sam, healed, known())
+    assert resolved.constraints.injuries == () and any("fine" in note for note in resolved.notes)
+    tighter = Understanding(intent="workout", injuries=[{"area": "shoulder", "level": "avoid"}])
+    assert build_constraints(sam, tighter, known()).constraints.injuries[0].level == "avoid"
+    added = build_constraints(profile(), Understanding(intent="workout", injuries=[{"area": "shoulder", "level": "go_easy"}]), known())
+    assert added.constraints.injuries[0].area == "shoulder"
+    kept = build_constraints(sam, Understanding(intent="workout"), known())
+    assert kept.constraints.injuries[0].level == "go_easy"
+
+
+def test_unsupported_injury_in_message_fails_safely():
+    with pytest.raises(UnsupportedInjury):
+        build_constraints(profile(), Understanding(intent="workout", injuries=[{"area": "knee", "level": "avoid"}]), known())
+
+
+def test_message_equipment_replaces_profile_equipment():
+    alex = load_profile("alex")
+    kept = build_constraints(alex, Understanding(intent="workout"), known())
+    assert set(kept.constraints.equipment) == {"bodyweight", "dumbbell", "resistance_band"}
+    none_today = build_constraints(alex, Understanding(intent="workout", equipment=[]), known())
+    assert none_today.constraints.equipment == ("bodyweight",)
+    odd = build_constraints(alex, Understanding(intent="workout", equipment=["hoverboard"]), known())
+    assert odd.constraints.equipment == ("bodyweight",) and any("hoverboard" in n for n in odd.notes)
+
+
+def test_body_area_duration_difficulty_and_flags():
+    resolved = build_constraints(
+        profile(), Understanding(intent="workout", duration_minutes=4, difficulties=["advanced"], asked_harder=True), known()
+    )
+    assert resolved.constraints.body_parts is None  # full body means no body-part limit
+    assert resolved.constraints.difficulties == ("beginner", "intermediate")  # advanced is blocked
+    assert resolved.duration_minutes == 4 and resolved.asked_harder and not resolved.asked_easier
+    upper = build_constraints(profile(experience="advanced"), Understanding(intent="workout", body_area="upper", difficulties=["advanced"]), known())
+    assert "chest" in upper.constraints.body_parts and upper.constraints.difficulties == ("advanced",)

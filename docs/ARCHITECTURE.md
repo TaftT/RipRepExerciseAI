@@ -1,4 +1,4 @@
-# Architecture (draft)
+# Architecture
 
 Dashed boxes are planned for Assignment 2 or later. Everything else is the Assignment 1 proof of concept. The model never makes a safety decision: it reads the request and picks exercises, and code applies the limits.
 
@@ -11,6 +11,8 @@ flowchart TD
     understand -->|"out of scope: timer, medical, nutrition"| refuse
     understand -->|"age not 18 to 64"| refuse
     understand -->|"workout request"| constraints
+    understand -->|"exercise question"| answer
+    answer["answer<br/>search exercises, explain only from<br/>retrieved text, cite IDs"] --> finish
     constraints["build constraints<br/>CODE: equipment, body area,<br/>injury filter, difficulty guard"]
     constraints --> plan
     plan["plan<br/>LLM chooses exercises, levels,<br/>reps or seconds, tempo, rests"]

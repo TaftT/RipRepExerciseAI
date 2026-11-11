@@ -1,0 +1,3 @@
+{"user_id": "riley", "age": 38, "weight_kg": 90, "experience": "intermediate",
+ "equipment": ["dumbbells", "kettlebells", "pull-up bar"], "injuries": [{"area": "knee", "level": "avoid"}], "goals": ["cardio"],
+ "test_results": {"pushups": 20}}

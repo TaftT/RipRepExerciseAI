@@ -1,0 +1,70 @@
+"""The `understand` step: the model extracts structure from the message; code validates it."""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Callable, Literal
+
+from pydantic import BaseModel, Field, ValidationError, model_validator
+
+from . import llm, prompts
+
+
+class UnderstandError(RuntimeError):
+    pass
+
+
+class InjuryMention(BaseModel):
+    area: str
+    level: Literal["go_easy", "avoid", "none"]
+
+
+class Understanding(BaseModel):
+    intent: Literal["workout", "exercise_question", "timer", "medical", "nutrition", "other"]
+    duration_minutes: int | None = Field(default=None, ge=1, le=180)
+    body_area: Literal["upper", "lower", "core", "full"] | None = None
+    equipment: list[str] | None = None
+    injuries: list[InjuryMention] = []
+    difficulties: list[Literal["beginner", "intermediate", "advanced"]] | None = None
+    asked_harder: bool = False
+    asked_easier: bool = False
+    reason: str = ""
+
+    @model_validator(mode="after")
+    def not_both(self):
+        if self.asked_harder and self.asked_easier:
+            raise ValueError("asked_harder and asked_easier cannot both be true")
+        return self
+
+
+def parse_understanding(text: str) -> Understanding:
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end == -1:
+        raise ValueError("no JSON object found")
+    return Understanding.model_validate(json.loads(text[start : end + 1]))
+
+
+def understand(
+    message: str, call: Callable[..., llm.LLMResult] = llm.chat
+) -> tuple[Understanding, list[llm.LLMResult]]:
+    """Ask the model once, and once more with the error if its answer is not valid."""
+    messages = [
+        {"role": "system", "content": prompts.UNDERSTAND_SYSTEM},
+        {"role": "user", "content": message},
+    ]
+    results: list[llm.LLMResult] = []
+    error = ""
+    for attempt in range(2):
+        result = call(messages, purpose=f"understand attempt {attempt + 1}", max_tokens=400)
+        results.append(result)
+        try:
+            return parse_understanding(result.text), results
+        except (ValueError, ValidationError) as caught:
+            error = str(caught)
+            messages = messages + [
+                {"role": "assistant", "content": result.text},
+                {"role": "user", "content": f"That was not valid: {error[:300]}\nReply with the corrected JSON object only."},
+            ]
+    raise UnderstandError(f"could not read a valid answer after 2 attempts: {error[:200]}")

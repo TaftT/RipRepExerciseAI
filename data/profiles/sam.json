@@ -1,0 +1,3 @@
+{"user_id": "sam", "age": 45, "weight_kg": 82, "experience": "beginner",
+ "equipment": ["pull-up bar"], "injuries": [{"area": "shoulder", "level": "go_easy"}], "goals": ["weight loss"],
+ "test_results": {}}

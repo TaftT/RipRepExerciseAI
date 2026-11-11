@@ -1,0 +1,3 @@
+{"user_id": "alex", "age": 30, "weight_kg": 70, "experience": "beginner",
+ "equipment": ["dumbbells", "resistance bands"], "injuries": [], "goals": ["muscle gain"],
+ "test_results": {"pushups": 4, "plank_seconds": 30}}
