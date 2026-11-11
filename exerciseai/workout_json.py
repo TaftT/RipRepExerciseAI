@@ -7,13 +7,15 @@ including every number, is produced here from the validated plan.
 from __future__ import annotations
 
 import re
+from difflib import SequenceMatcher
 from typing import Literal
 
 from pydantic import BaseModel
 
-from . import prescription
+from . import corpus, prescription
 from .prescription import DEFAULT_TEMPO_S, SWITCH_S, Item
 
+SIMILAR = 0.75  # a cue this similar to one of the move's own tips is treated as a repeat
 LIMITS = {"title": 60, "description": 160, "paragraph": 300, "paragraphs": 3, "cue": 80}
 
 
@@ -56,14 +58,34 @@ class WorkoutDocument(BaseModel):
     meta: dict | None = None
 
 
-def _note(item: Item, side: str | None) -> str | None:
+def _norm(text: str) -> str:
+    return re.sub(r"[^a-z0-9 ]", "", text.lower()).strip()
+
+
+def _own_cue(item: Item, exercise: dict) -> str:
+    """Keep a cue only if it adds something: drop it when it repeats the move's own tips or instructions."""
+    cue = item.cue.strip()
+    if not cue:
+        return ""
+    wanted = _norm(cue)
+    for known in corpus.as_list(exercise.get("tips_en")) + corpus.as_list(exercise.get("instructions_en")):
+        other = _norm(known)
+        if other and (wanted in other or other in wanted or SequenceMatcher(None, wanted, other).ratio() >= SIMILAR):
+            return ""
+    return cue
+
+
+def _note(item: Item, exercise: dict, side: str | None) -> str | None:
+    """A note appears only for a user-specific cue, the side of a one-sided move, or a non-default rep time."""
     parts = []
-    if item.cue:
-        parts.append(item.cue if item.cue[-1] in ".!?" else item.cue + ".")
+    cue = _own_cue(item, exercise)
+    if cue:
+        parts.append(cue if cue[-1] in ".!?" else cue + ".")
     if side:
         parts.append(f"{side} side.")
-    if item.reps is not None or item.tempo_s is not None:
-        parts.append(f"About {item.tempo_s or DEFAULT_TEMPO_S:g} s per rep.")
+    tempo = item.tempo_s or DEFAULT_TEMPO_S
+    if (item.reps is not None or item.tempo_s is not None) and tempo != DEFAULT_TEMPO_S:
+        parts.append(f"About {tempo:g} s per rep.")
     return " ".join(parts) or None
 
 
@@ -84,7 +106,7 @@ def expand(plan: list[Item]) -> tuple[list[dict], float]:
             for side_number, side in enumerate(sides):
                 kind, value = ("reps", item.reps) if item.reps is not None else ("seconds", item.seconds)
                 entry = {"id": item.exercise_id, "move": exercise["name_en"], "type": kind, "value": value}
-                note = _note(item, side.capitalize() if side else None)
+                note = _note(item, exercise, side.capitalize() if side else None)
                 if note:
                     entry["note"] = note
                 if section:
@@ -103,6 +125,22 @@ def expand(plan: list[Item]) -> tuple[list[dict], float]:
     return items, total
 
 
+def info_paragraphs(meta: dict) -> list[str]:
+    """Facts the app should show to the user, written by code from the validated plan, never by the model."""
+    paragraphs = []
+    if "estimated_kcal" in meta:
+        paragraphs.append(f"Estimated calories: about {meta['estimated_kcal']} kcal (an estimate from MET values and active time only).")
+    if meta.get("requested_minutes"):
+        took = f" This plan takes about {meta['total_minutes']:g} minutes including rests." if "total_minutes" in meta else ""
+        paragraphs.append(f"Requested time: {meta['requested_minutes']} minutes.{took}")
+    if meta.get("notes"):
+        paragraphs.append(" ".join(meta["notes"]))
+    for key in ("disclaimer", "attribution"):
+        if meta.get(key):
+            paragraphs.append(meta[key])
+    return paragraphs
+
+
 def build_document(title: str, description: str, paragraphs: list[str], plan: list[Item], meta: dict) -> dict:
     items, _ = expand(plan)
     document = {
@@ -110,7 +148,7 @@ def build_document(title: str, description: str, paragraphs: list[str], plan: li
             {
                 "title": clean_text(title, LIMITS["title"]) or "Workout",
                 "description": clean_text(description, LIMITS["description"]),
-                "paragraphs": clean_paragraphs(paragraphs),
+                "paragraphs": clean_paragraphs(paragraphs) + info_paragraphs(meta),
                 "items": items,
             }
         ],

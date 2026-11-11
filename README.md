@@ -36,7 +36,7 @@ TODO (added as each step is completed).
 uv run python chat.py --user alex --trace "I have 15 minutes and want an upper body workout with my dumbbells"
 uv run python chat.py --user alex --json "I have 12 minutes, full body, my shoulder is sore so go easy"
 ```
-`--user` is a synthetic profile in `data/profiles/` (alex, sam, kai, riley). Each run writes a trace to `traces/` (gitignored). `--json` prints the workout in the workout app's format (see `docs/workout.schema.json`): one item per move and per set, rests as their own items, the RepDB exercise id on every move, and a `meta` block with the total time, calories, notes, and attribution. Runs that are refused or fail safely print an empty `workouts` list and the reason in `meta`.
+`--user` is a synthetic profile in `data/profiles/` (alex, sam, kai, riley). Each run writes a trace to `traces/` (gitignored). `--json` prints the workout in the workout app's format (see `docs/workout.schema.json`): one item per move and per set, rests as their own items, the RepDB exercise id on every move, and a `meta` block with the total time, calories, notes, and attribution. The calories, requested time, applied limits (such as a shoulder injury level), disclaimer, and attribution are also added as the last `paragraphs`, written by code, so the app can show them without reading `meta`. Runs that are refused or fail safely print an empty `workouts` list and the reason in `meta`.
 
 ## Exporting the moves for the workout app
 ```sh

@@ -191,3 +191,29 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: designed the expansion, wrote the exporter, schema, and tests.
 - Me: the JSON format (one item per move and set, rest items, sections, notes, the move `id`), the meaning of distance, stopwatch, and maxreps for later, that rep time goes in the note, that `workouts` is a list, that extra fields are fine because the app will be updated.
+
+---
+
+## Step 7f: Notes only when they add something
+**What we did:** Changed when a move item gets a `note`, in `exerciseai/workout_json.py`, the cue wording in `exerciseai/prompts.py` and `exerciseai/tools.py`, and the tests.
+
+**How it works:** The app already shows each move's own tips (the `howTo` in the moves file), so a note now appears only for (1) a cue specific to this user or request, (2) the left or right side of a one-sided move, or (3) a rep time other than the default 4 s per rep (the `repSeconds` in the moves file). A cue that repeats one of the move's own tips or instructions (similarity of 0.75 or more, or one text contained in the other) is dropped by code, not only discouraged in the prompt. The planner prompt now says to leave the cue empty unless it is a warning for this particular user or a change from the usual way to do the move.
+
+**How it was tested:** `uv run pytest -q`: 78 passed. Updated and new tests: no note at default tempo with no cue; "About 5 s per rep." at a slow tempo; "Left side." and "Right side." only at default tempo for a one-sided move; a user-specific cue is kept alone and combined with a non-default tempo; a cue copied from the push-up's own first tip (also in upper case with different punctuation) is dropped. Live run, alex, "12 minutes, full body, shoulder sore, go easy": answered, 11.1 min, 11 move items, 3 of them with a note, all "Go easy on your shoulder." on Wall Push Ups (6 reps); no rep-time notes, since every move used 4 s per rep. One run, 46,472 tokens. Observation: the same note repeats on every set of that move.
+
+**AI vs. my contribution:**
+- AI: wrote the filter for repeated tips and the prompt wording.
+- Me: the rule that a note is only for a difference from the defaults or a user-specific warning, based on the app already showing each move's tips.
+
+---
+
+## Step 7g: Facts added to the paragraphs
+**What we did:** Added `info_paragraphs` to `exerciseai/workout_json.py`, so the information in `meta` also appears as the last `paragraphs` of the workout. Updated the README and tests.
+
+**How it works:** After the model's own paragraphs (still at most three, 300 characters each), code appends, in this order and only when present: the estimated calories, the requested time with the plan's actual time, the notes from the constraint step (for example "Treating your shoulder as: go easy."), the disclaimer, and the attribution "Exercise data by RepDB (repdb.co)" (without a trailing period, as in the RepDB license). These paragraphs are written by code from the validated plan, never by the model, and are not counted in the model's cap. `meta` is unchanged for programs that read it.
+
+**How it was tested:** `uv run pytest -q`: 79 passed. A new test builds a document from a full `meta` and checks the exact order and text, with four model paragraphs cut to three and the code paragraphs kept; another checks that only the calories paragraph appears when `meta` has nothing else. The answered-run test now expects the model's paragraph first, then the calories, the disclaimer, and the attribution last. Demonstration with a scripted (not model-written) plan for the profile `sam` (shoulder go easy) asking for about 8 minutes: my first scripted plan took about 6 minutes, so the validator rejected it three times and the run ended in `safe_failure:validation_failed`, as designed; with 3 sets of push-ups and a 40 s plank the run was answered at 7.53 min (452 s by hand) and the paragraphs read: the model's line, "Estimated calories: about 26 kcal ...", "Requested time: 8 minutes. This plan takes about 7.53 minutes including rests.", "Treating your shoulder as: go easy.", the disclaimer, and the attribution.
+
+**AI vs. my contribution:**
+- AI: wrote the paragraph builder and tests.
+- Me: asked for the calories, requested time, notes, disclaimer, and attribution to be shown in the paragraphs.

@@ -34,7 +34,7 @@ class PlanItem(BaseModel):
     rest_s: int = Field(default=60, description="Rest between sets in seconds")
     transition_s: int = Field(default=30, description="Pause after this exercise before the next, in seconds")
     reason: str = ""
-    cue: str = Field(default="", description="A short coaching cue for the user, at most 80 characters, e.g. 'Keep your back flat.'")
+    cue: str = Field(default="", description="Usually empty. Only a warning specific to this user (injury, ability, request) or a change from the usual way to do the move, at most 80 characters. Never repeat general tips; the app already shows them.")
 
     def to_item(self) -> Item:
         data = self.model_dump()

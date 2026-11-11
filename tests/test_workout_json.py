@@ -38,8 +38,9 @@ def test_two_exercises_with_a_transition_and_a_hold():
     assert kinds == [("Push-Up", "reps", 10, None), (None, None, None, 45), ("Push-Up", "reps", 10, None),
                      (None, None, None, 20), ("Plank", "seconds", 30, None), (None, None, None, 30), ("Plank", "seconds", 30, None)]
     assert total == 80 + 45 + 20 + 60 + 30 == 235 == prescription.estimate_duration(plan)["total_s"]
-    assert "note" in items[0] and items[0]["note"] == "About 4 s per rep."
-    assert "note" not in items[-1]  # a hold has no rep time and no cue
+    assert all("note" not in i for i in items)  # default tempo, no cue, no side: nothing to say
+    slow, _ = expand([Item("push-up", "default", 1, reps=10, tempo_s=5)])
+    assert slow[0]["note"] == "About 5 s per rep."
 
 
 def test_one_sided_move_gets_a_left_and_a_right_item_per_set():
@@ -50,6 +51,8 @@ def test_one_sided_move_gets_a_left_and_a_right_item_per_set():
         "Left side. About 3 s per rep.", 15, "Right side. About 3 s per rep.",
     ]
     assert total == 210 == prescription.estimate_duration(plan)["total_s"]
+    default_tempo, _ = expand([Item(STEPUP, "default", 1, reps=10, tempo_s=4)])
+    assert [i.get("note") for i in default_tempo if "move" in i] == ["Left side.", "Right side."]
 
 
 def test_sections_apply_to_moves_and_their_rests_and_main_omits_it():
@@ -60,11 +63,22 @@ def test_sections_apply_to_moves_and_their_rests_and_main_omits_it():
     assert [i.get("section") for i in items] == ["warmup", "warmup", "warmup", "warmup", None, None, "cooldown"]
 
 
-def test_cue_and_rep_time_share_the_note():
-    items, _ = expand([Item("push-up", "default", 1, reps=10, tempo_s=4, cue="Keep your body in one line")])
-    assert items[0]["note"] == "Keep your body in one line. About 4 s per rep."
-    held, _ = expand([Item("plank", "default", 1, seconds=30, cue="Squeeze your glutes.")])
-    assert held[0]["note"] == "Squeeze your glutes."
+def test_user_specific_cue_is_kept_and_shares_the_note_with_a_non_default_tempo():
+    items, _ = expand([Item("push-up", "default", 1, reps=10, tempo_s=4, cue="Go easy on your shoulder")])
+    assert items[0]["note"] == "Go easy on your shoulder."
+    slow, _ = expand([Item("push-up", "default", 1, reps=10, tempo_s=5, cue="Go easy on your shoulder")])
+    assert slow[0]["note"] == "Go easy on your shoulder. About 5 s per rep."
+    held, _ = expand([Item("plank", "default", 1, seconds=30, cue="Stop if your lower back hurts.")])
+    assert held[0]["note"] == "Stop if your lower back hurts."
+
+
+def test_cue_that_repeats_the_moves_own_tips_is_dropped():
+    exercise = prescription.facts()["push-up"]
+    tip = exercise["tips_en"][0]
+    items, _ = expand([Item("push-up", "default", 1, reps=10, tempo_s=4, cue=tip)])
+    assert "note" not in items[0]
+    reworded, _ = expand([Item("push-up", "default", 1, reps=10, tempo_s=4, cue=tip.upper().rstrip(".") + "!!")])
+    assert "note" not in reworded[0]
 
 
 def test_timed_set_of_reps_mentions_its_tempo():
@@ -110,7 +124,9 @@ def test_answered_run_returns_a_valid_document_whose_ids_match_the_plan(tmp_path
     document = result.to_json()
     WorkoutDocument.model_validate(document)
     workout = document["workouts"][0]
-    assert workout["title"] == "Starter" and workout["paragraphs"] == ["Why."]
+    assert workout["title"] == "Starter" and workout["paragraphs"][0] == "Why."
+    assert workout["paragraphs"][-1] == "Exercise data by RepDB (repdb.co)" and "not medical advice" in workout["paragraphs"][-2]
+    assert workout["paragraphs"][1].startswith("Estimated calories: about ") and len(workout["paragraphs"]) == 4
     assert [i["id"] for i in workout["items"] if "id" in i] == ["push-up"] * 2 + ["bodyweight-squat"] * 2 + ["plank"] * 2
     assert document["meta"]["total_minutes"] == 6.58 and document["meta"]["estimated_kcal"] > 0
     assert document["meta"]["attribution"] == "Exercise data by RepDB (repdb.co)"
@@ -121,3 +137,20 @@ def test_refusal_returns_an_empty_list_and_the_reason(tmp_path):
     result = run_agent("alex", "start a timer", trace_dir=tmp_path,
                        understand_fn=lambda m: (Understanding(intent="timer"), []))
     assert result.to_json() == {"workouts": [], "meta": {"outcome": "refused:timer", "message": result.answer}}
+
+
+def test_info_paragraphs_come_from_meta_in_a_fixed_order_and_are_not_capped():
+    meta = {"total_minutes": 11.1, "estimated_kcal": 46, "requested_minutes": 12,
+            "notes": ["Treating your shoulder as: go easy.", "Using equipment: dumbbell."],
+            "attribution": "Exercise data by RepDB (repdb.co)", "disclaimer": "Not medical advice."}
+    document = build_document("t", "d", ["m1", "m2", "m3", "m4"], [Item("push-up", "default", 1, reps=10, tempo_s=4)], meta)
+    assert document["workouts"][0]["paragraphs"] == [
+        "m1", "m2", "m3",  # the model gets three; code adds the rest
+        "Estimated calories: about 46 kcal (an estimate from MET values and active time only).",
+        "Requested time: 12 minutes. This plan takes about 11.1 minutes including rests.",
+        "Treating your shoulder as: go easy. Using equipment: dumbbell.",
+        "Not medical advice.",
+        "Exercise data by RepDB (repdb.co)",
+    ]
+    bare = build_document("t", "d", [], [Item("push-up", "default", 1, reps=10, tempo_s=4)], {"estimated_kcal": 9})
+    assert bare["workouts"][0]["paragraphs"] == ["Estimated calories: about 9 kcal (an estimate from MET values and active time only)."]
