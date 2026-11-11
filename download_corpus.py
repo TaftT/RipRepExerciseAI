@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 from urllib.request import urlopen
 
-COMMIT = "66c4298af8d99b9dc397dad6699e508fb871d249"
+from exerciseai.corpus import SOURCE_COMMIT as COMMIT
 BASE_URL = f"https://raw.githubusercontent.com/RepDB/exercise-dataset/{COMMIT}"
 FILES = ["exercises.json", "LICENSE-DATA.md"]
 EXPECTED_SHA256 = {

@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 RAW_PATH = Path(__file__).resolve().parent.parent / "data" / "raw" / "exercises.json"
+SOURCE_COMMIT = "66c4298af8d99b9dc397dad6699e508fb871d249"  # RepDB exercise-dataset commit we pin
 NONE = "none"  # Chroma cannot store empty lists, so empty arrays hold this sentinel
 
 
