@@ -30,3 +30,16 @@ uv run python query_chroma.py --equipment dumbbells --body-area upper --injury s
 
 ## Running / Evaluation
 TODO (added as each step is completed).
+
+## Running the agent
+```sh
+uv run python chat.py --user alex --trace "I have 15 minutes and want an upper body workout with my dumbbells"
+uv run python chat.py --user alex --json "I have 12 minutes, full body, my shoulder is sore so go easy"
+```
+`--user` is a synthetic profile in `data/profiles/` (alex, sam, kai, riley). Each run writes a trace to `traces/` (gitignored). `--json` prints the workout in the workout app's format (see `docs/workout.schema.json`): one item per move and per set, rests as their own items, the RepDB exercise id on every move, and a `meta` block with the total time, calories, notes, and attribution. Runs that are refused or fail safely print an empty `workouts` list and the reason in `meta`.
+
+## Exporting the moves for the workout app
+```sh
+uv run python export_moves.py
+```
+Writes `data/export/moves.json` (all 701 moves in the app's format). This file is a derived dataset under the RepDB license: it is gitignored, for in-app use only, and must not be republished or served as a dataset or API. The app must show "Exercise data by RepDB (repdb.co)". Image URLs point at RepDB's GitHub at the pinned commit; use `--image-base` to point at your own host in production.

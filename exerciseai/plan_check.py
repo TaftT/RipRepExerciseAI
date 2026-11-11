@@ -77,6 +77,9 @@ def check_plan(
             )
             break
 
+    if not prescription.computable(items):
+        return result  # the errors above already say which item lacks reps or seconds
+
     duration = prescription.estimate_duration(items)
     result.minutes = round(duration["minutes"], 2)
     result.minutes_at_3s = round(prescription.estimate_duration(items, tempo_override=3)["minutes"], 2)

@@ -98,3 +98,6 @@ flowchart LR
 
 ## 4. Agent state (planned)
 `messages`, `profile`, `request` (parsed intent), `constraints`, `retrieved_ids`, `plan`, `errors`, `retries`, `tool_rounds`, `trace`.
+
+## 5. Output contract (for the workout app)
+`run_agent` returns an `AgentResult`; `to_json()` gives the machine-readable result. An answered run returns `{"workouts": [...], "meta": {...}}`. Each workout has a title, description, short paragraphs, and `items`: a move item (`id`, `move`, `type` of reps or seconds, `value`, optional `note`, optional `section` of warmup or cooldown) or a rest item (`rest` in seconds, optional `section`). One-sided moves appear as a left and a right item per set. A refused or failed run returns `{"workouts": [], "meta": {"outcome": ..., "message": ...}}`. The shape is defined by `WorkoutDocument` in `exerciseai/workout_json.py` and committed as `docs/workout.schema.json`; a test fails if they drift apart. The model writes only the text fields (title, description, paragraphs, cues), which are stripped of markup and length-capped; every number comes from the validated plan, and the exported work and rest add up exactly to the duration the checker computed.

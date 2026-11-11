@@ -1,0 +1,161 @@
+{
+  "$defs": {
+    "MoveItem": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "move": {
+          "title": "Move",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "reps",
+            "seconds"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "integer"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "section": {
+          "anyOf": [
+            {
+              "enum": [
+                "warmup",
+                "cooldown"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Section"
+        }
+      },
+      "required": [
+        "id",
+        "move",
+        "type",
+        "value"
+      ],
+      "title": "MoveItem",
+      "type": "object"
+    },
+    "RestItem": {
+      "properties": {
+        "rest": {
+          "title": "Rest",
+          "type": "integer"
+        },
+        "section": {
+          "anyOf": [
+            {
+              "enum": [
+                "warmup",
+                "cooldown"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Section"
+        }
+      },
+      "required": [
+        "rest"
+      ],
+      "title": "RestItem",
+      "type": "object"
+    },
+    "Workout": {
+      "properties": {
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "paragraphs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Paragraphs",
+          "type": "array"
+        },
+        "items": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/MoveItem"
+              },
+              {
+                "$ref": "#/$defs/RestItem"
+              }
+            ]
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "title",
+        "description",
+        "paragraphs",
+        "items"
+      ],
+      "title": "Workout",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "workouts": {
+      "items": {
+        "$ref": "#/$defs/Workout"
+      },
+      "title": "Workouts",
+      "type": "array"
+    },
+    "meta": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Meta"
+    }
+  },
+  "required": [
+    "workouts"
+  ],
+  "title": "WorkoutDocument",
+  "type": "object"
+}

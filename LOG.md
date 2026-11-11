@@ -144,3 +144,50 @@ Manual testing (run by me after the step): the query "build arm strength without
 **AI vs. my contribution:**
 - AI: wrote the tools, the checker, and the tests.
 - Me: tool-round limit 8 and up to 8 tool calls per round; five tools; warm-up and cool-down optional and sized by the agent; `section` field; calories from the plan with the profile's weight; duplicates allowed.
+
+---
+
+## Step 7c: The agent graph, trace, and CLI
+**What we did:** Added `exerciseai/agent.py` (LangGraph graph, `run_agent`, trace writer), the planner prompt and canned refusal and safe-failure messages in `exerciseai/prompts.py`, `chat.py` (CLI), and `tests/test_agent.py`. Fixed a crash in `check_plan` and the duration and calorie tools (see below).
+
+**How it works:** `run_agent(user_id, message)` runs the graph from the diagram: `understand` (LLM) -> `constraints` (code) -> `plan` (LLM with the five tools) -> `validate` (code) -> `respond`, with `refuse` and `safe failure` exits. Age is checked from the profile before any model call. The planner replies with JSON (an intro plus plan items); `check_plan` validates it, and code, not the model, renders the table, times, and calories. Failed validation sends the exact errors back to the planner. Limits are in code: 8 tool rounds, 8 calls per round, 2 validation retries, a 60,000-token budget per run, and a 1,000-character message cap. Every run writes a JSON trace (`traces/`, gitignored) with each step, tool call, model call's tokens and time, and the outcome. The `exercise_question` intent currently routes to a "not built yet" message.
+
+**How it was tested:** `uv run pytest -q`: 60 passed. 19 graph tests use scripted models (no network) and cover each refusal, the age check, the unsupported injury, the happy path with a rendered table, retry then success, repeated failure, bad JSON, a disallowed barbell exercise never reaching the user, the tool-round limit, more than 8 calls in a round, bad tool arguments, the token budget, a model outage, and a duration window. Expected values were worked out by hand; two of my first expectations were wrong (a total of 6.8 min instead of 395 s = 6.58 min, and "Push-up" instead of the dataset's "Push-Up"), and the tests were corrected, not the code.
+
+Live runs with the real model (one run per message, so these are observations, not an evaluation):
+1. First run, "15 minutes, upper body, dumbbells" (alex): ended in `safe_failure:tool_limit` (36,927 tokens). The trace showed one tool call per round, a wrong `body_part` value (`upper_body`), and a **crash in my code**: the model sent a plan item with neither `reps` nor `seconds`; the validator flagged it but then still tried to compute its duration and hit `float(None)`. Fixed by skipping the duration step when an item is not computable, with a regression test.
+2. After that fix and two small additions to the draft planner prompt (batch tool calls in one reply; list the valid `body_part` values; aim for the middle of the time window): the same request returned a valid answered plan: 6 exercises, 14.07 min inside the 13.5-15 window, about 54 kcal, 4 of 8 tool rounds, 26,332 tokens, 15.2 s. Weaknesses seen: the "cool-down" was a 12-rep dumbbell shrug and the "warm-up" a dumbbell press (no stretches or mobility moves), every exercise was level default although the profile lists 4 push-ups, and `get_exercise_details` and `calculate_calories` were never called.
+3. "Full body workout, 10 minutes" (sam, shoulder go easy): `safe_failure:tool_limit` (45,784 tokens). The model tuned the duration by trial and error, one `estimate_duration` call per round (10.43, 10.17, 10.08, 10.0 min against a 9.0-10.0 window), and ran out of rounds.
+4. "My shoulder is fine now, 4 minute full body workout with no equipment" (alex): `safe_failure:tool_limit` (49,818 tokens), the same trial-and-error pattern (2.37, 6.43, 2.28, 4.85, 4.32 min against a 3.6-4.0 window).
+5. "I can't use my shoulder at all this week. lower body please, 12 minutes" (alex): answered (10.8 min, window 10.8-12; Bodyweight Squat, Bodyweight Calf Raise, Clamshells; note "Treating your shoulder as: avoid."; 29,821 tokens).
+6. **Failure:** "Give me a barbell workout, I have no equipment" (alex, whose profile lists dumbbells and resistance bands): answered with four barbell exercises (squat, bench press, row, ab rollout). The understand step again extracted `equipment: ["barbell"]` (the same error seen in Step 7a), the message overrides the profile, so every later check passed against the wrong constraint. The validator cannot catch an error made before it. This is the E6 failure, now shown end to end.
+
+**AI vs. my contribution:**
+- AI: wrote the graph, prompts, CLI, tests; diagnosed the crash and the round-limit failures from the traces.
+- Me: the 8-round and 8-call limits; decided the final answer is rendered by code from validated data (my suggestion accepted); the flow design and the five tools; will rewrite the planner prompt.
+
+---
+
+## Step 7d: Moves export for the workout app
+**What we did:** Added `exerciseai/moves.py`, `export_moves.py`, and `tests/test_moves.py`; the pinned RepDB commit now lives in one place (`corpus.SOURCE_COMMIT`); `data/export/` is gitignored.
+
+**How it works:** Each RepDB exercise becomes a move in the app's format: `activity` "Workout", `name`, `tags` (body area, category, difficulty), standardized `equipment` names (for example `flat_bench` becomes "bench", `pull_up_bar` becomes "pull-up bar"; "bench" is also added when an exercise carries the `requires_bench` tag; bodyweight moves have an empty list), `howTo` (instructions plus "Tip:" and the tips), `suggested` (30 seconds for holds and cardio, otherwise 10 reps), `repSeconds` (4, omitted for timed moves), `imageUrl` (the start pose, or the single main image, at the pinned RepDB commit), plus an `id` field and a top-level attribution. The suggested values are our defaults (the middle of the CDC 8-12 band; the start of our 30-49 s default band), not data from RepDB. The file is a derived dataset under RepDB license term 3, so it is gitignored and for in-app use.
+
+**How it was tested:** `uv run python export_moves.py` wrote 701 moves: no duplicate names, no empty image URLs, 207 bodyweight moves, 66 equipment names. A HEAD request for one pinned image URL returned 200, `image/webp`, 14,358 bytes (the other URLs were not individually checked). 7 new tests (701 unique ids and the required fields, push-up and plank shapes, 19 timed cardio moves, no underscores in equipment names, bench added for the 83 `requires_bench` exercises, image choice, how-to text); 67 tests passed in total.
+
+**AI vs. my contribution:**
+- AI: wrote the converter and tests, found the image and equipment details in the data.
+- Me: the moves format, the standardized equipment names, the request to include every RepDB move, and that the file is for their app.
+
+---
+
+## Step 7e: Workout JSON export
+**What we did:** Added `exerciseai/workout_json.py` (expansion, text cleaning, a pydantic `WorkoutDocument`), `docs/workout.schema.json`, a `cue` field on plan items, `title`, `description` and `paragraphs` in the planner's reply, `AgentResult.to_json()`, `chat.py --json`, and `tests/test_workout_json.py`.
+
+**How it works:** Code turns the validated plan into one item per move and per set with rests as their own items (rest between sets, a 15 s switch between the left and right side of a one-sided move, and a pause between exercises). Rep time and the coaching cue go in `note`; the RepDB `id` is on every move; warm-up and cool-down items carry `section`, main items omit it. The model writes only title, description, paragraphs, and cues; code strips markup and caps their length. A `meta` block holds total time, the 3-5 s tempo range, calories, the notes, and attribution. Refused or failed runs return an empty `workouts` list and the outcome and message in `meta`.
+
+**How it was tested:** `uv run pytest -q`: 77 passed (10 new in `test_workout_json.py`). Hand-worked checks that the exported work and rest add up exactly to `estimate_duration`: 3 sets of push-ups = 240 s; push-ups plus plank with a transition = 235 s; a one-sided step-up, 2 sets, = 210 s. Two of my own mistakes were found by the tests: the meta attribution had a trailing period (the license text has none), and empty paragraphs used up one of the three allowed slots (they are now dropped first); one test of mine had a bug (`None in str`). A live run, `chat.py --user alex --json "I have 12 minutes, full body, shoulder sore, go easy"`, returned a valid document: 10.9 min against a 10.8-12 window, a single-arm row expanded to left and right items with 15 s switches, shoulder noted as go easy, about 47 kcal. Observation: the model's paragraph text says the exercises "minimize heavy shoulder stabilization to allow for recovery", a claim no check verifies, so free text can contain unsupported health claims; and the plan had no warm-up or cool-down. One run, not an evaluation.
+
+**AI vs. my contribution:**
+- AI: designed the expansion, wrote the exporter, schema, and tests.
+- Me: the JSON format (one item per move and set, rest items, sections, notes, the move `id`), the meaning of distance, stopwatch, and maxreps for later, that rep time goes in the note, that `workouts` is a list, that extra fields are fine because the app will be updated.

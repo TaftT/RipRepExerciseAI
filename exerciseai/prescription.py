@@ -39,6 +39,7 @@ class Item:
     transition_s: int = 30  # pause after this exercise, before the next one
     reason: str = ""
     section: str = "main"
+    cue: str = ""  # a short coaching cue shown to the user
 
 
 @lru_cache(maxsize=1)
@@ -91,6 +92,11 @@ def validate_item(item: Item, asked_harder: bool = False) -> list[str]:
     if not TRANSITION_RANGE[0] <= item.transition_s <= TRANSITION_RANGE[1]:
         errors.append(f"{name}: transition {item.transition_s} s is outside {TRANSITION_RANGE}")
     return errors
+
+
+def computable(items: list[Item]) -> bool:
+    """True when every item has exactly one of reps or seconds, so its time can be worked out."""
+    return all((item.reps is None) != (item.seconds is None) for item in items)
 
 
 def validate_plan(items: list[Item], asked_harder: bool = False) -> list[str]:

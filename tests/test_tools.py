@@ -152,3 +152,15 @@ def test_duplicates_allowed_and_one_sided_listing_warns():
                      if e.get("is_unilateral") and not e.get("equipment") and e.get("force_type") != "static" and e.get("difficulty") == "beginner")
     both = [Item(one_sided, "default", 2, reps=10), Item(one_sided, "default", 2, reps=10)]
     assert check_plan(both, constraints, body_area="full").warnings
+
+
+def test_item_with_neither_reps_nor_seconds_gives_an_error_not_a_crash():
+    # Found in a live run: the model sent an item with reps and seconds both null.
+    profile, resolved = resolve(duration_minutes=15)
+    tools = tool_map(profile, resolved)
+    plan = [plan_item("push-up"), plan_item("bodyweight-squat", reps=None, seconds=None)]
+    for name in ("check_plan", "estimate_duration", "calculate_calories"):
+        result = call(tools[name], items=plan)
+        assert "error" not in result, name
+        errors = result["errors"]
+        assert any("exactly one of reps or seconds" in e for e in errors), name

@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from . import corpus, plan_check, prescription, store
 from .prescription import Item
 from .profile import Profile
+from .workout_json import clean_text
 from .request import Resolved
 
 MAX_TOP_K = 15
@@ -33,9 +34,12 @@ class PlanItem(BaseModel):
     rest_s: int = Field(default=60, description="Rest between sets in seconds")
     transition_s: int = Field(default=30, description="Pause after this exercise before the next, in seconds")
     reason: str = ""
+    cue: str = Field(default="", description="A short coaching cue for the user, at most 80 characters, e.g. 'Keep your back flat.'")
 
     def to_item(self) -> Item:
-        return Item(**self.model_dump())
+        data = self.model_dump()
+        data["cue"] = clean_text(data["cue"], 80)
+        return Item(**data)
 
 
 class SearchArgs(BaseModel):
@@ -122,6 +126,8 @@ def make_tools(resolved: Resolved, profile: Profile) -> list[StructuredTool]:
         unknown = [i.exercise_id for i in plan if i.exercise_id not in prescription.facts()]
         if unknown:
             return _json({"errors": [f"unknown exercise ids: {sorted(set(unknown))}"]})
+        if not prescription.computable(plan):
+            return _json({"errors": prescription.validate_plan(plan, resolved.asked_harder)})
         timing = prescription.estimate_duration(plan)
         return _json(
             {
@@ -141,6 +147,8 @@ def make_tools(resolved: Resolved, profile: Profile) -> list[StructuredTool]:
         unknown = [i.exercise_id for i in plan if i.exercise_id not in prescription.facts()]
         if unknown:
             return _json({"errors": [f"unknown exercise ids: {sorted(set(unknown))}"]})
+        if not prescription.computable(plan):
+            return _json({"errors": prescription.validate_plan(plan, resolved.asked_harder)})
         per_item = [
             {"id": i.exercise_id, "kcal": round(prescription.item_calories(i, profile.weight_kg), 1)} for i in plan
         ]
