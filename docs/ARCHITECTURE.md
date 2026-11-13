@@ -12,20 +12,20 @@ flowchart TD
     understand -->|"age not 18 to 64"| refuse
     understand -->|"workout request"| constraints
     understand -->|"exercise question"| answer
-    answer["answer<br/>search exercises, explain only from<br/>retrieved text, cite IDs"] --> finish
+    answer["answer (not built yet)<br/>search exercises, explain only from<br/>retrieved text, cite IDs"]:::later --> finish
     constraints["build constraints<br/>CODE: equipment, body area,<br/>injury filter, difficulty guard"]
     constraints --> plan
     plan["plan<br/>LLM chooses exercises, levels,<br/>reps or seconds, tempo, rests"]
     plan -->|"tool call"| tools
-    tools["tools<br/>search_exercises<br/>estimate_duration<br/>calculate_calories"]
+    tools["tools<br/>search_exercises<br/>get_exercise_details<br/>estimate_duration<br/>calculate_calories<br/>check_plan"]
     tools --> plan
     plan -->|"plan drafted"| validate
     plan -->|"tool-round limit reached"| safefail
-    validate["validate<br/>CODE: bands, constraints on every exercise,<br/>real IDs, duration window, warm-up main cool-down,<br/>full-body coverage"]
+    validate["validate<br/>CODE: bands, constraints on every exercise,<br/>real IDs, duration window, a main block,<br/>full-body coverage"]
     validate -->|"pass"| respond
     validate -->|"fail, retries left: send errors back"| plan
     validate -->|"fail, retries used up"| safefail
-    respond["respond<br/>workout, citations, calories, disclaimer"]
+    respond["respond<br/>workout JSON and readable table,<br/>calories, disclaimer"]
     refuse["refuse<br/>polite decline, no workout"]
     safefail["safe failure<br/>explain, never return an unchecked plan"]
     respond --> finish([End and save trace])
@@ -52,7 +52,7 @@ flowchart LR
     subgraph ours ["Our code: trusted"]
         direction TB
         entry["run_agent<br/>CLI now, API later"]
-        graph["LangGraph agent"]
+        agent["LangGraph agent"]
         code["filters, prescription,<br/>validators, tools"]
         profiles["profile store<br/>synthetic profiles only"]
         traces["traces folder<br/>gitignored"]
@@ -67,13 +67,13 @@ flowchart LR
     end
     repdb["RepDB GitHub<br/>pinned commit, hash checked"]
 
-    user --> entry --> graph
-    graph <--> code
-    graph <-->|"prompts and tool calls"| llm
+    user --> entry --> agent
+    agent <--> code
+    agent <-->|"prompts and tool calls"| llm
     code -->|"query text"| emb
     code <--> chroma
     code --> profiles
-    graph --> traces
+    agent --> traces
     repdb -->|"download_corpus.py"| raw
     raw -->|"ingest.py"| chroma
     raw -->|"exercise facts"| code

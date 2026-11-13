@@ -22,5 +22,9 @@ testpaths = ["tests"]
 
 [dependency-groups]
 dev = [
+    "markdown>=3.11.3",
+    "pillow>=13.0.0",
+    "pypdf>=7.0.1",
+    "pypdfium2>=5.15.2",
     "pytest>=9.2.0",
 ]

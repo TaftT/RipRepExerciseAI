@@ -29,9 +29,21 @@ def main() -> None:
     parser.add_argument("--reps", type=int, default=3)
     parser.add_argument("--only", help="comma-separated case ids, e.g. E1,E5")
     parser.add_argument("--label", default="baseline")
+    parser.add_argument("--resummarize", type=Path, help="rebuild the summary from an existing eval/runs/<dir>/records.json without running anything")
+    parser.add_argument("--commit", help="with --resummarize: the code version the runs used")
     args = parser.parse_args()
 
     cases = json.loads(args.cases.read_text(encoding="utf-8"))
+    if args.resummarize:
+        records = json.loads((args.resummarize / "records.json").read_text(encoding="utf-8"))
+        date_part, time_part, label = args.resummarize.name.split("-", 2)
+        stamp = f"{date_part}-{time_part}"
+        meta = {"label": label, "date": f"{stamp[:4]}-{stamp[4:6]}-{stamp[6:8]} {stamp[9:11]}:{stamp[11:13]}", "commit": args.commit or git("rev-parse", "--short", "HEAD"),
+                "dirty": False, "model": config.LLM_MODEL, "reps": max(r["rep"] for r in records)}
+        target = ROOT / "eval" / "results" / f"{args.resummarize.name}.md"
+        target.write_text(summarize(records, cases, meta), encoding="utf-8")
+        print(f"summary: {target}")
+        return
     if args.only:
         wanted = set(args.only.split(","))
         cases = [c for c in cases if c["id"] in wanted]

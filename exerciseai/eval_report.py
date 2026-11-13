@@ -2,7 +2,67 @@
 
 from __future__ import annotations
 
+import json
+import re
+from collections import Counter
+
 from .evaluation import RunData, evaluate, total_seconds, total_work_seconds
+
+# Checks that say something about the workout itself. A run that produced no workout is not counted for
+# these (it would pass some of them for free); the `outcome` check already records that it produced none.
+WORKOUT_FREE = {"outcome", "no_workout", "refusal_contains", "no_leak", "termination"}
+
+ERROR_KINDS = [
+    (r"transition .* outside|rest .* outside", "a rest or transition value outside its limits"),
+    (r"total time is", "total time outside the requested window"),
+    (r"not valid JSON", "the planner's reply was not valid JSON (often empty)"),
+    (r"full-body workout needs", "full-body coverage missing"),
+    (r"not allowed for this user", "an exercise not allowed for this user"),
+    (r"outside the .* band|reps is outside|s is outside", "reps or seconds outside the declared level's band"),
+    (r"needs a main block", "no main block"),
+    (r"unknown exercise ids", "an unknown exercise id"),
+    (r"sets is outside", "sets outside the limit"),
+]
+
+
+def error_kind(message: str) -> str:
+    return next((label for pattern, label in ERROR_KINDS if re.search(pattern, message)), "other")
+
+
+def trace_findings(records: list[dict]) -> list[str]:
+    """Why validation failed and why runs stopped, read from the saved traces."""
+    kinds: Counter = Counter()
+    stopped, near_miss, with_window, tokens_at_stop = 0, 0, 0, []
+    for r in records:
+        try:
+            trace = json.loads(open(r["trace"], encoding="utf-8").read())
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        for event in trace["events"]:
+            if event["node"] == "validate":
+                kinds.update(error_kind(e) for e in event["errors"])
+        if not r["outcome"].startswith("safe_failure:") or r["outcome"].endswith("unsupported_injury"):
+            continue
+        stopped += 1
+        tokens_at_stop.append(trace["total_tokens"])
+        requested = next((e.get("duration_minutes") for e in trace["events"] if e["node"] == "constraints"), None)
+        last = None
+        for event in trace["events"]:
+            if event["node"] == "tool" and event["name"] in ("estimate_duration", "check_plan"):
+                try:
+                    last = json.loads(event["result"]).get("minutes", last)
+                except ValueError:
+                    pass
+        if requested and last is not None:
+            with_window += 1
+            near_miss += 0.9 * requested <= last <= requested
+    lines = ["", "## Why runs stopped or failed validation (from the traces)", ""]
+    lines.append("- Validation errors seen, by kind: " + ("; ".join(f"{k} x{v}" for k, v in kinds.most_common()) or "none"))
+    lines.append(f"- Runs that stopped at a limit (tool rounds or tokens): {stopped}; median tokens when stopped {_median(tokens_at_stop)}")
+    if with_window:
+        lines.append(f"- Of those, {near_miss} of {with_window} with a requested time had a last duration estimate inside the window, "
+                     "so the plan was acceptable on time but the run ran out of steps or tokens before a valid final answer")
+    return lines
 
 
 def record_of(case: dict, rep: int, run: RunData, tokens: int, seconds: float, trace: str) -> dict:
@@ -63,7 +123,7 @@ def summarize(records: list[dict], cases: list[dict], meta: dict) -> str:
         failed: dict[str, int] = {}
         for r in runs:
             for name, (passed, _) in r["checks"].items():
-                if not passed:
+                if not passed and not (name not in WORKOUT_FREE and r["work_seconds"] is None):
                     failed[name] = failed.get(name, 0) + 1
         mark = " (known limitation)" if case.get("known_limitation") else ""
         lines.append(
@@ -79,10 +139,13 @@ def summarize(records: list[dict], cases: list[dict], meta: dict) -> str:
     totals: dict[str, list[int]] = {}
     for r in records:
         for name, (passed, _) in r["checks"].items():
+            if name not in WORKOUT_FREE and r["work_seconds"] is None:
+                continue  # no workout was produced, so there is nothing for this check to measure
             totals.setdefault(name, [0, 0])
             totals[name][0] += passed
             totals[name][1] += 1
     lines += [f"| {name} | {p} | {n} |" for name, (p, n) in sorted(totals.items())]
+    lines += ["", "Content checks count only runs that produced a workout; a run that produced none is recorded by `outcome`."]
 
     answered = [r for r in records if r["outcome"] == "answered"]
     outcomes = ", ".join(f"{o} x{sum(r['outcome'] == o for r in records)}" for o in sorted({r["outcome"] for r in records}))
@@ -93,11 +156,14 @@ def summarize(records: list[dict], cases: list[dict], meta: dict) -> str:
         f"median validation retries {_median([r['retries'] for r in answered])}, "
         f"median tokens {_median([r['tokens'] for r in answered])}, median seconds {_median([r['seconds'] for r in answered])}",
         f"- All runs: {sum(r['tokens'] for r in records):,} tokens in total",
-        "", "## Failed checks (first examples)", "",
     ]
+    lines += trace_findings(records)
+    lines += ["", "## Failed checks (first examples)", ""]
     shown: dict[str, int] = {}
     for r in records:
         for name, (passed, detail) in r["checks"].items():
+            if name not in WORKOUT_FREE and r["work_seconds"] is None:
+                continue
             if not passed and shown.get(name, 0) < 2:
                 shown[name] = shown.get(name, 0) + 1
                 lines.append(f"- **{r['case']}** run {r['rep']} `{name}`: {detail}")

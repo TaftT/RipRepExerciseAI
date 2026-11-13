@@ -185,3 +185,38 @@ def test_records_and_summary():
     assert "| E5 | timer (known limitation) | 1 | 1/1 | none |" in text
     assert "E9 ordering" in text and "1/1 repetitions" in text and "uncommitted changes" in text
     assert "| main_block | 3 | 3 |" in text
+
+
+def test_content_checks_skip_runs_that_produced_no_workout(tmp_path):
+    case = {"id": "X1", "title": "x", "profile": "alex", "message": "m",
+            "checks": {"outcome": {"expected": "answered"}, "equipment_subset": {"allowed": ["bodyweight"]}, "termination": {}}}
+    good = record_of(case, 1, run_of(PUSHUPS, case=case), 100, 1.0, "")
+    failed = record_of(case, 2, run_of(outcome="safe_failure:tool_limit", case=case), 100, 1.0, "")
+    assert failed["checks"]["equipment_subset"][0] is True  # passes for free: there is nothing to check
+    text = summarize([good, failed], [case], {"label": "t", "date": "d", "commit": "c", "model": "m", "reps": 2})
+    assert "| equipment_subset | 1 | 1 |" in text  # only the run that produced a workout is counted
+    assert "| outcome | 1 | 2 |" in text and "| termination | 2 | 2 |" in text
+    assert "0/2" not in text and "1/2" in text  # the case table still counts the failed run
+
+
+def test_error_kinds_and_trace_findings(tmp_path):
+    import json as _json
+
+    from exerciseai.eval_report import error_kind, trace_findings
+
+    assert error_kind("plank: transition 0 s is outside (15, 60)").startswith("a rest or transition")
+    assert error_kind("total time is 4.3 min but it must be between 3.6 and 4 min").startswith("total time")
+    assert error_kind("your answer was not valid JSON in the required format: x").startswith("the planner's reply")
+    assert error_kind("something unexpected") == "other"
+    trace = {"total_tokens": 55000, "events": [
+        {"node": "constraints", "duration_minutes": 4},
+        {"node": "tool", "name": "estimate_duration", "result": _json.dumps({"minutes": 3.97})},
+        {"node": "validate", "errors": ["plank: transition 0 s is outside (15, 60)"]}]}
+    path = tmp_path / "t.json"
+    path.write_text(_json.dumps(trace), encoding="utf-8")
+    lines = trace_findings([{"trace": str(path), "outcome": "safe_failure:tool_limit"},
+                            {"trace": str(tmp_path / "missing.json"), "outcome": "answered"}])
+    text = " ".join(lines)
+    assert "a rest or transition value outside its limits x1" in text
+    assert "Runs that stopped at a limit (tool rounds or tokens): 1" in text
+    assert "1 of 1 with a requested time had a last duration estimate inside the window" in text

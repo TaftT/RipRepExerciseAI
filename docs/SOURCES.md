@@ -18,6 +18,7 @@ Retrieved 2026-11-10. Each summary says what the source states and what we build
 | Attribution and no redistribution | README attribution link; data and Chroma DB stay out of Git; no raw-dataset endpoint if exposed through an API |
 
 ## 2. CDC: "What Counts as Physical Activity for Adults" (page dated Dec 6, 2023)
+- **Reuse:** CDC's policy says its content "is not subject to copyright, is in the public domain, and may be freely used or reproduced", on conditions: credit CDC/HHS, imply no endorsement, do not change substantive content. We quote briefly and link.
 - **States:** adults should do muscle-strengthening at least 2 days a week. "Try to do 8-12 repetitions per activity, which counts as one set." Start with one set; for more benefit, do two or three.
 
 **Design implications**
@@ -29,6 +30,7 @@ Retrieved 2026-11-10. Each summary says what the source states and what we build
 - **Ages 6-17:** 60 minutes or more daily; muscle strengthening on at least 3 days a week.
 - **Older adults:** the adult guidelines plus multicomponent activity that includes balance training.
 - **Not stated:** repetition or set guidance (it's in the CDC page, not here).
+- **Reuse:** not confirmed (the ODPHP copyright page returned 404 and the Executive Summary carries no notice). Suggested citation: U.S. Department of Health and Human Services (2018), *Physical Activity Guidelines for Americans*, 2nd edition. We paraphrase and cite only.
 
 **Design implications**
 - **Age scope: adults 18-64.** Younger and older users get a polite decline and a pointer to a professional, because the guidelines differ and we don't implement them.
@@ -37,7 +39,8 @@ Retrieved 2026-11-10. Each summary says what the source states and what we build
 
 ## 4. ACSM 2026 resistance-training position stand (secondary source: Newswise)
 - **Reported by the summary:** strength: heavier loads (about 80% of 1RM), 2-3 sets per exercise; hypertrophy: about 10 sets per muscle group per week; power: moderate loads (30-70% of 1RM), moved quickly.
-- **Status:** **unverified.** We have only a news summary. Read the paper before putting any number in code or a report. Copyrighted, so paraphrase and cite only.
+- **Status:** **unverified.** The numbers come from ACSM's own press summary as reproduced by Newswise (checked again on 2026-11-12). The acsm.org summary page returned 403 and the paper itself was not read. Paper: "Resistance Training Prescription for Muscle Function, Hypertrophy, and Physical Performance in Healthy Adults: An Overview of Reviews", *Medicine & Science in Sports & Exercise*, April 2026, drawing on 137 systematic reviews. Read the paper before putting any number in code. Copyrighted, so paraphrase and cite only.
+- The same press coverage says elastic bands, bodyweight training, and home routines produced measurable gains, which supports a bodyweight-first design, but this is also secondary.
 
 **Design implications (planned, after verification)**
 - Goal-specific programs: a strength program (fewer reps, heavier loads), a hypertrophy program (weekly volume per muscle group), and a power program.
@@ -68,6 +71,6 @@ The model declares a level and picks numbers; `exerciseai/prescription.py` rejec
 - **Tempo:** 3-5 s per repetition (4 s when unspecified). A timed set of repetitions (e.g. 30 s of sit-ups at 3 s each) implies 10 reps.
 - **Rest between sets:** 15-90 s (60 s typical). **Pause between exercises:** 15-60 s (30 s typical). The agent may choose less where little is needed.
 - **One-sided exercises** (179 of 701 carry `is_unilateral`): work time counts both sides, with a fixed 15 s switch between sides.
-- **Calories:** MET x kg x hours over active work time only; rest and pauses are not counted. [Cite the source of the MET formula, e.g. the Compendium of Physical Activities, after reading it.]
+- **Calories:** MET x kg x hours over active work time only; rest and pauses are not counted. Source: the Compendium of Physical Activities defines one MET as 1 kcal per kg per hour (pacompendium.com), and a USDA-hosted Compendium digest gives energy as METs x hours x body weight in kg (its example: 3.8 METs x 0.5 h x 70 kg per session). The MET values themselves come from RepDB, not from the Compendium, and the Compendium site asks users not to change its MET values. The 1 kcal/kg/h rule is a convention, so individual energy use can differ noticeably; this is why the answer calls calories an estimate.
 - **Difficulty filter:** chosen by the agent from what the user tells it, but code blocks `advanced` exercises unless the profile says the user is advanced.
 
