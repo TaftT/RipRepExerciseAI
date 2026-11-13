@@ -248,3 +248,14 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: ran the source lookups, wrote the render and build scripts, fixed the diagram bug.
 - Me: chose the sources and the accessible-PDF requirement came from the assignment.
+
+---
+
+## Step 9b: Assignment 1 report draft
+**What we did:** Wrote `report/assignment11-report.md` (repository, problem and scope, proof of concept and architecture with two figures, evaluation with results and traced evidence, one success, one failure, one limitation, the November 16 plan, and a note on AI assistance) and built `report/assignment11-report.pdf` (10 pages).
+
+**How it was tested:** `report/build_report.py` produced the PDF and its accessibility check passed: tagged structure tree (1 H1, 7 H2, 16 H3, 6 tables with header cells, lists, 2 figures with alt text), document language and title set, text extractable on every page. Four pages were rendered to images and viewed (title page, the workflow figure, the case table, and the results tables); the layout was clean, though the diagram labels are small at page width (they are vector text and zoom without loss). Every number in the report was checked against the saved run records and traces before the PDF was built. That check found three mistakes in my first draft, which were corrected: E9 had 5 of 9 runs unfinished, not 3; the 11 invalid planner replies were 7 empty and 4 with broken JSON, not all empty; and the 23 rejected rest or transition values were 21 transitions of 0 seconds and 2 rests of 0 seconds, where I had claimed only the E12b case was a last-exercise value (verified for E12b from its tool arguments; not checked for the other runs, and the report says so). A guard in the builder refuses to produce a PDF that still contains TODO or placeholder markers.
+
+**AI vs. my contribution:**
+- AI: drafted the report from the scope documents, the evaluation records, and the traces, built the PDF pipeline, and verified the numbers.
+- Me: still to do: review and edit the draft, especially Section 7 (the account of AI assistance, which must be in my own words and accurate), add anything the instructor requires such as my name, and submit the PDF on Canvas.

@@ -17,3 +17,6 @@ traces/
 
 # Raw evaluation runs (contain generated workouts); the summaries in eval/results/ are committed
 eval/runs/
+
+# Built report PDFs (rebuild with report/build_report.py; submit the PDF on Canvas)
+report/*.pdf

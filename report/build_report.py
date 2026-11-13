@@ -134,11 +134,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--author", default="Taft")
+    parser.add_argument("--author", default="TaftT")
     parser.add_argument("--subject", default="CS6300 exerciseAI")
     args = parser.parse_args()
 
     source = args.source.resolve()
+    leftovers = re.findall(r"TODO|PENDING|\[your [^\]]*\]|\{\{[^}]*\}\}", source.read_text(encoding="utf-8"))
+    if leftovers:
+        raise SystemExit(f"the report still has placeholders: {sorted(set(leftovers))}")
     document, title = to_html(source.read_text(encoding="utf-8"), source.parent, args.author)
     with tempfile.TemporaryDirectory(dir=source.parent) as tmp:  # same folder, so relative figure paths work
         html_path = Path(tmp) / "report.html"
