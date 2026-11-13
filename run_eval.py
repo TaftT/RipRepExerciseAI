@@ -1,0 +1,78 @@
+"""Run the fixed evaluation cases through the agent and write per-run records and a summary."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+from exerciseai import config
+from exerciseai.agent import run_agent
+from exerciseai.eval_report import record_of, summarize
+from exerciseai.evaluation import RunData
+
+ROOT = Path(__file__).resolve().parent
+
+
+def git(*args: str) -> str:
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+
+
+def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cases", type=Path, default=ROOT / "eval" / "cases.json")
+    parser.add_argument("--reps", type=int, default=3)
+    parser.add_argument("--only", help="comma-separated case ids, e.g. E1,E5")
+    parser.add_argument("--label", default="baseline")
+    args = parser.parse_args()
+
+    cases = json.loads(args.cases.read_text(encoding="utf-8"))
+    if args.only:
+        wanted = set(args.only.split(","))
+        cases = [c for c in cases if c["id"] in wanted]
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    run_dir = ROOT / "eval" / "runs" / f"{stamp}-{args.label}"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    records: list[dict] = []
+    started = time.monotonic()
+
+    for rep in range(1, args.reps + 1):
+        for case in cases:
+            try:
+                result = run_agent(case["profile"], case["message"])
+                trace = json.loads(result.trace_path.read_text(encoding="utf-8"))
+                run = RunData(case, result.outcome, result.answer, result.to_json(), trace["counters"], profile_id=case["profile"])
+                record = record_of(case, rep, run, result.total_tokens, result.seconds, str(result.trace_path))
+                (run_dir / f"{case['id']}-rep{rep}.json").write_text(
+                    json.dumps({"record": record, "document": run.document, "answer": result.answer}, ensure_ascii=False, indent=1),
+                    encoding="utf-8",
+                )
+            except Exception as error:
+                run = RunData(case, "crash", "", {"workouts": []}, {}, crashed=f"{type(error).__name__}: {error}", profile_id=case["profile"])
+                record = record_of(case, rep, run, 0, 0.0, "")
+            records.append(record)
+            print(
+                f"[{time.monotonic() - started:6.0f}s] rep {rep} {case['id']:<5} {record['outcome']:<36} "
+                f"{'PASS' if record['all_passed'] else 'FAIL'} tokens {record['tokens']}",
+                flush=True,
+            )
+
+    meta = {
+        "label": args.label, "date": datetime.now().strftime("%Y-%m-%d %H:%M"), "commit": git("rev-parse", "--short", "HEAD"),
+        "dirty": bool(git("status", "--porcelain")), "model": config.LLM_MODEL, "reps": args.reps,
+    }
+    (run_dir / "records.json").write_text(json.dumps(records, ensure_ascii=False, indent=1), encoding="utf-8")
+    results_dir = ROOT / "eval" / "results"
+    results_dir.mkdir(parents=True, exist_ok=True)
+    summary_path = results_dir / f"{stamp}-{args.label}.md"
+    summary_path.write_text(summarize(records, cases, meta), encoding="utf-8")
+    print(f"\nsummary: {summary_path}\nrecords: {run_dir}")
+
+
+if __name__ == "__main__":
+    main()

@@ -14,3 +14,6 @@ data/export/
 # Local runtime state and traces (may contain dataset text or user data)
 traces/
 /profiles/
+
+# Raw evaluation runs (contain generated workouts); the summaries in eval/results/ are committed
+eval/runs/
