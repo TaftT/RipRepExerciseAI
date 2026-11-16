@@ -307,3 +307,16 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: designed and wrote the field, prompt change, code, and tests.
 - Me: approved the approach (owned versus requested) and the plan to slim Assignment 2.
+
+---
+
+## Step 10b (Assignment 2, change 2): bench requirement
+**What we did:** The baseline found that every answer in E1, E2, and E6 (9 of 9) included an exercise that needs a bench, although no profile owned one. The raw data marks this with a `requires_bench` tag on 83 of 701 exercises, across equipment values (dumbbell 29, barbell 16, no equipment 9, EZ bar 9, bench 7, and others); only 7 of the 83 list a bench as their equipment, which is why the equipment filter missed them. Added a filter rule: when an equipment limit applies and the owned equipment does not include a bench (`flat_bench`), exercises tagged `requires_bench` are excluded. Saying "bench" (profile or message) unlocks them. The decision that one bench unlocks every bench exercise (flat, incline, decline) was mine to confirm and I accepted the default.
+
+**How it works:** `Constraints.where()` adds `tags $not_contains requires_bench` and `Constraints.explain()/allows()` mirror it with the reason "needs a bench, which the user does not have". The tags were already in the Chroma metadata, so no re-ingest was needed. With no equipment limit there is no bench limit.
+
+**How it was tested (real results):** New tests compute the expected id sets straight from the raw data (not from the filter code): bodyweight+dumbbell without a bench equals raw exercises with those equipment values and no bench tag; with a bench it equals the raw set including tagged ones; a tagged dumbbell exercise is blocked and then allowed; "dumbbells, bench" in the user's words maps to `flat_bench`. A Chroma-versus-Python mirror case with a bench was added. 103 tests pass. Re-ran E1, E2, and E6 3 times each through the independent checks: 9 of 9 runs passed all checks, and `no_unowned_bench` 9 of 9 (baseline 0 of 9). Summary: `eval/results/20261116-141956-a2-step2-bench.md`. Caveat: temperature 0, so runs repeat; this checks the fix, not variety.
+
+**AI vs. my contribution:**
+- AI: inspected the data, wrote the filter rule and tests.
+- Me: confirmed the approach and the default that one bench unlocks all bench exercises.

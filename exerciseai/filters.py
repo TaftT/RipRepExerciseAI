@@ -35,6 +35,10 @@ INJURY_AREAS = {
 }
 INJURY_LEVELS = ("go_easy", "avoid")
 
+# Exercises tagged requires_bench need a bench whatever their equipment value says (83 of 701).
+BENCH = "flat_bench"
+BENCH_TAG = "requires_bench"
+
 
 class UnsupportedInjury(ValueError):
     pass
@@ -100,6 +104,8 @@ class Constraints:
         conditions: list[dict] = []
         if self.equipment is not None:
             conditions.append({"equipment": {"$in": list(self.equipment)}})
+            if BENCH not in self.equipment:
+                conditions.append({"tags": {"$not_contains": BENCH_TAG}})
         if self.body_parts is not None:
             conditions.append({"body_part": {"$in": list(self.body_parts)}})
         if self.difficulties is not None:
@@ -117,6 +123,8 @@ class Constraints:
         reasons = []
         if self.equipment is not None and meta["equipment"] not in self.equipment:
             reasons.append(f"needs {meta['equipment']}, which the user does not have")
+        if self.equipment is not None and BENCH not in self.equipment and BENCH_TAG in meta["tags"]:
+            reasons.append("needs a bench, which the user does not have")
         if self.body_parts is not None and meta["body_part"] not in self.body_parts:
             reasons.append(f"body part {meta['body_part']} is outside the requested area")
         if self.difficulties is not None and meta["difficulty"] not in self.difficulties:

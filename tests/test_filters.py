@@ -58,6 +58,7 @@ def test_chroma_matches_python_mirror(collection, stored):
         Constraints(),
         Constraints(equipment=("bodyweight",)),
         Constraints(equipment=tuple(equipment)),
+        Constraints(equipment=("bodyweight", "dumbbell", "flat_bench")),
         Constraints(body_parts=("chest", "back")),
         Constraints(difficulties=("beginner", "intermediate")),
         Constraints(injuries=(make_injury("shoulder", "go_easy"),)),
@@ -72,6 +73,35 @@ def test_chroma_matches_python_mirror(collection, stored):
     ]
     for constraints in cases:
         assert chroma_ids(collection, constraints) == python_ids(stored, constraints), constraints
+
+
+def raw_ids(equipment, bench_allowed):
+    """Expected ids computed straight from the raw data, not from the filter code."""
+    return {
+        e["id"] for e in corpus.load_exercises()
+        if corpus.equipment(e) in equipment
+        and (bench_allowed or "requires_bench" not in corpus.as_list(e.get("tags")))
+    }
+
+
+def test_bench_exercises_need_a_bench(stored):
+    assert sum("requires_bench" in m["tags"] for m in stored.values()) == 83
+    without = Constraints(equipment=("bodyweight", "dumbbell"))
+    with_bench = Constraints(equipment=("bodyweight", "dumbbell", "flat_bench"))
+    assert python_ids(stored, without) == raw_ids({"bodyweight", "dumbbell"}, bench_allowed=False)
+    assert python_ids(stored, with_bench) == raw_ids({"bodyweight", "dumbbell", "flat_bench"}, bench_allowed=True)
+    # a dumbbell exercise that needs a bench is blocked without one and allowed with one
+    dumbbell_bench = next(i for i, m in stored.items() if m["equipment"] == "dumbbell" and "requires_bench" in m["tags"])
+    assert dumbbell_bench not in python_ids(stored, without) and dumbbell_bench in python_ids(stored, with_bench)
+    assert any("needs a bench" in r for r in without.explain(stored[dumbbell_bench]))
+    # no equipment limit at all means no bench limit either
+    assert python_ids(stored, Constraints()) == set(stored)
+
+
+def test_bench_in_user_words_unlocks_bench_exercises(stored):
+    constraints, _ = make_constraints(equipment=["dumbbells", "bench"], known_equipment=known_equipment())
+    assert "flat_bench" in constraints.equipment
+    assert any("requires_bench" in stored[i]["tags"] for i in python_ids(stored, constraints))
 
 
 def test_advanced_exercises_blocked_unless_user_is_advanced(stored):
