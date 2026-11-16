@@ -51,7 +51,7 @@ def _sides(exercise: dict) -> int:
     return 2 if exercise.get("is_unilateral") else 1
 
 
-def validate_item(item: Item, asked_harder: bool = False) -> list[str]:
+def validate_item(item: Item, asked_harder: bool = False, check_transition: bool = True) -> list[str]:
     errors: list[str] = []
     exercise = facts().get(item.exercise_id)
     if exercise is None:
@@ -87,9 +87,9 @@ def validate_item(item: Item, asked_harder: bool = False) -> list[str]:
     sets_high = HARDER_CAPS["sets"] if asked_harder else SETS_RANGE[1]
     if not SETS_RANGE[0] <= item.sets <= sets_high:
         errors.append(f"{name}: {item.sets} sets is outside {SETS_RANGE[0]}-{sets_high}")
-    if not REST_RANGE[0] <= item.rest_s <= REST_RANGE[1]:
+    if item.sets > 1 and not REST_RANGE[0] <= item.rest_s <= REST_RANGE[1]:  # rest is only used between sets
         errors.append(f"{name}: rest {item.rest_s} s is outside {REST_RANGE}")
-    if not TRANSITION_RANGE[0] <= item.transition_s <= TRANSITION_RANGE[1]:
+    if check_transition and not TRANSITION_RANGE[0] <= item.transition_s <= TRANSITION_RANGE[1]:
         errors.append(f"{name}: transition {item.transition_s} s is outside {TRANSITION_RANGE}")
     return errors
 
@@ -102,7 +102,12 @@ def computable(items: list[Item]) -> bool:
 def validate_plan(items: list[Item], asked_harder: bool = False) -> list[str]:
     if not items:
         return ["the plan has no exercises"]
-    return [error for item in items for error in validate_item(item, asked_harder)]
+    # The pause after the last exercise is never used (not timed, not exported), so its value is not checked.
+    return [
+        error
+        for index, item in enumerate(items)
+        for error in validate_item(item, asked_harder, check_transition=index < len(items) - 1)
+    ]
 
 
 def _work_per_set(item: Item, tempo_override: float | None) -> float:

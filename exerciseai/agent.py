@@ -32,6 +32,7 @@ from .workout_json import LIMITS, build_document, clean_paragraphs, clean_text
 MAX_TOOL_ROUNDS = 8
 MAX_CALLS_PER_ROUND = 8
 MAX_RETRIES = 2
+MAX_EMPTY_REPLIES = 2  # an empty model reply is a transport glitch, not a failed plan, so it has its own budget
 MAX_RUN_TOKENS = 60_000
 MAX_MESSAGE_CHARS = 1000
 TRACE_DIR = Path(__file__).resolve().parent.parent / "traces"
@@ -86,6 +87,7 @@ class RunContext:
     final: tuple[FinalPlan, plan_check.CheckResult] | None = None
     document: dict | None = None
     detail: str = ""
+    empty_replies: int = 0
     events: list[dict] = field(default_factory=list)
     usage: list[dict] = field(default_factory=list)
     started: float = field(default_factory=time.monotonic)
@@ -271,6 +273,11 @@ def build_graph(ctx: RunContext):
 
     def validate_node(state: AgentState) -> dict:
         text = str(state["messages"][-1].content)
+        if not text.strip() and ctx.empty_replies < MAX_EMPTY_REPLIES:
+            ctx.empty_replies += 1
+            ctx.log("validate", errors=["empty reply from the model"], warnings=[], minutes=None)
+            ask = "Your last reply was empty. Reply with the final workout JSON only (you may use tools first)."
+            return {"route": "plan", "messages": [HumanMessage(ask)]}
         check = None
         try:
             final = parse_final(text)
@@ -355,7 +362,7 @@ def write_trace(ctx: RunContext, state: dict, answer: str, outcome: str, trace_d
                 "message": ctx.user_message,
                 "outcome": outcome,
                 "answer": answer,
-                "counters": {k: state.get(k) for k in ("tool_rounds", "tool_calls", "retries")},
+                "counters": {**{k: state.get(k) for k in ("tool_rounds", "tool_calls", "retries")}, "empty_replies": ctx.empty_replies},
                 "total_tokens": ctx.total_tokens,
                 "usage": ctx.usage,
                 "events": ctx.events,

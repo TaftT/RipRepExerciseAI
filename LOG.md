@@ -320,3 +320,16 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: inspected the data, wrote the filter rule and tests.
 - Me: confirmed the approach and the default that one bench unlocks all bench exercises.
+
+---
+
+## Step 10c (Assignment 2, change 3): validator fixes and empty-reply recovery
+**What we did:** The baseline traces showed three problems that were mine, not the model's: (1) the validator rejected a `transition_s` value on the last exercise, which has no effect (not timed, not exported); this blocked E12b although it had reached 3.97 minutes; (2) the traces of E3a showed the same kind of error for `rest_s` on a one-set exercise ("rest 0 s is outside (15, 90)"); rest is only used between sets; (3) empty planner replies (7 in the baseline) were counted as failed validation and used up one of the 2 retries.
+
+**How it works:** `validate_plan` skips the transition check for the last item (`check_transition=False`); `validate_item` skips the rest check when `sets == 1`. In the agent, an empty reply is re-asked ("Your last reply was empty...") under its own budget of 2 per run (`MAX_EMPTY_REPLIES`), not counted as a validation retry; a third empty reply falls through to the normal failed-check path, so a model that only returns empties still ends in a safe failure. The count is recorded in the trace counters (`empty_replies`).
+
+**How it was tested (real results):** New tests: last-item transition ignored but middle-item transition still checked, one-set rest ignored but two-set rest checked, empty replies re-asked without using a retry, a third empty counts as a failed check, endless empties end in `safe_failure:validation_failed`. 107 tests pass. Real runs (3 reps, temperature 0): E3a 3/3, E9b 3/3, E8 2/3, E12b 0/3 (`a2-step3-validator`). In that run E8 reps 1 and 2 each received one empty reply and recovered to a valid answer. E3a runs had retries from the one-set rest error; after the rest fix, E3a and E3b were 6/6 (`a2-step3-rest`), E3a tokens fell from 32-39k to about 25k per run. **E12b still fails 3 of 3, but for a different reason:** the transition error no longer appears, and each run used all 8 tool rounds trying to reach a duration (for example 4.02 minutes against a window of 3.6 to 4.0). That is the duration-convergence problem and is the next step. E8 rep 3 also hit the tool limit at 17.82 min (window 18.0 to 20), the same cause.
+
+**AI vs. my contribution:**
+- AI: found the cases in the traces, wrote the fixes and tests.
+- Me: approved the plan; the validator limits themselves (rest and transition ranges) were my earlier design decisions.

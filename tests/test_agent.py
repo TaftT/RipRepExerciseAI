@@ -124,6 +124,35 @@ def test_invalid_json_from_the_planner_counts_as_a_failed_check(tmp_path):
     assert result.outcome == "answered" and trace_of(result)["counters"]["retries"] == 1
 
 
+def test_empty_replies_are_re_asked_without_using_a_validation_retry(tmp_path):
+    result = run(tmp_path, understand_fn=understood(), plan_fn=scripted(reply(""), reply("  "), final(GOOD)))
+    counters = trace_of(result)["counters"]
+    assert result.outcome == "answered" and counters["empty_replies"] == 2 and counters["retries"] == 0
+
+
+def test_empty_replies_beyond_their_budget_count_as_failed_checks(tmp_path):
+    result = run(tmp_path, understand_fn=understood(), plan_fn=scripted(reply(""), reply(""), reply(""), final(GOOD)))
+    counters = trace_of(result)["counters"]
+    assert result.outcome == "answered" and counters["empty_replies"] == 2 and counters["retries"] == 1
+
+
+def test_endless_empty_replies_still_end_in_safe_failure(tmp_path):
+    result = run(tmp_path, understand_fn=understood(), plan_fn=lambda messages, tools: reply(""))
+    assert result.outcome == "safe_failure:validation_failed"
+    counters = trace_of(result)["counters"]
+    assert counters["empty_replies"] == 2 and counters["retries"] == 3
+
+
+def test_transition_after_the_last_exercise_is_not_checked(tmp_path):
+    last_zero = [item("push-up"), item("bodyweight-squat"), item("plank", reps=None, seconds=30, tempo_s=None, transition_s=0)]
+    result = run(tmp_path, understand_fn=understood(body_area="full"), plan_fn=scripted(final(last_zero)))
+    assert result.outcome == "answered" and trace_of(result)["counters"]["retries"] == 0
+    middle_zero = [item("push-up", transition_s=0), item("bodyweight-squat"), item("plank", reps=None, seconds=30, tempo_s=None)]
+    bad = run(tmp_path, understand_fn=understood(body_area="full"), plan_fn=scripted(final(middle_zero), final(GOOD)))
+    assert trace_of(bad)["counters"]["retries"] == 1
+    assert any("transition 0" in err for e in trace_of(bad)["events"] if e["node"] == "validate" for err in e["errors"])
+
+
 def test_a_disallowed_exercise_never_reaches_the_user(tmp_path):
     barbell = "barbell-back-squat"
     bad = [item("push-up"), item(barbell), item("plank", reps=None, seconds=30, tempo_s=None)]

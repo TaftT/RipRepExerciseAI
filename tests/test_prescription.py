@@ -53,6 +53,14 @@ def test_limits_and_unknown_ids():
     assert validate_item(Item(PUSHUP, "default", 2, reps=10, rest_s=5)) != []
     assert validate_item(Item(PUSHUP, "default", 2, reps=10, transition_s=120)) != []
     assert validate_plan([]) != []
+    # only the last exercise's transition is ignored
+    last_zero = [Item(PUSHUP, "default", 2, reps=10), Item(PLANK, "default", 2, seconds=45, transition_s=0)]
+    assert validate_plan(last_zero) == []
+    assert validate_plan(list(reversed(last_zero))) != []
+    assert validate_item(last_zero[1]) != []  # the single-item check is unchanged
+    # rest is only used between sets, so a one-set exercise may carry any rest value
+    assert validate_item(Item(PUSHUP, "default", 1, reps=10, rest_s=0)) == []
+    assert validate_item(Item(PUSHUP, "default", 2, reps=10, rest_s=0)) != []
 
 
 def test_caps_rise_only_when_the_user_asks_for_harder():
