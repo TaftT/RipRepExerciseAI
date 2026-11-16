@@ -126,7 +126,8 @@ def test_answered_run_returns_a_valid_document_whose_ids_match_the_plan(tmp_path
     workout = document["workouts"][0]
     assert workout["title"] == "Starter" and workout["paragraphs"][0] == "Why."
     assert workout["paragraphs"][-1] == "Exercise data by RepDB (repdb.co)" and "not medical advice" in workout["paragraphs"][-2]
-    assert workout["paragraphs"][1].startswith("Estimated calories: about ") and len(workout["paragraphs"]) == 4
+    assert workout["paragraphs"][1].startswith("Estimated calories: about ") and len(workout["paragraphs"]) == 5
+    assert workout["paragraphs"][2].startswith("Equipment I will use:")
     assert [i["id"] for i in workout["items"] if "id" in i] == ["push-up"] * 2 + ["bodyweight-squat"] * 2 + ["plank"] * 2
     assert document["meta"]["total_minutes"] == 6.58 and document["meta"]["estimated_kcal"] > 0
     assert document["meta"]["attribution"] == "Exercise data by RepDB (repdb.co)"

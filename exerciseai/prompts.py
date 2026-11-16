@@ -9,6 +9,7 @@ Reply with a single JSON object and nothing else (no markdown, no explanation). 
   "duration_minutes": whole number or null,
   "body_area": "upper" | "lower" | "core" | "full" | null,
   "equipment": list of strings or null,
+  "requested_equipment": list of strings,
   "injuries": [ {"area": string, "level": "go_easy" | "avoid" | "none"} ],
   "difficulties": list of "beginner" | "intermediate" | "advanced", or null,
   "asked_harder": true | false,
@@ -22,6 +23,7 @@ Rules
 - duration_minutes: the total time they want to exercise, in whole minutes. null if they give none.
 - body_area: "upper", "lower", "core", or "full" (whole body). null if they do not say.
 - equipment: only if the message says what equipment they have for this workout ("I only have dumbbells today", "no equipment"). Use [] for no equipment. Use null if the message does not say. Use short lowercase names such as "dumbbells", "resistance bands", "pull-up bar".
+- requested_equipment: equipment the user asks the workout to include or be built around ("a barbell workout", "include kettlebells") that they do NOT say they have. Never put equipment they say they have here, and never put requested equipment in "equipment". [] if none. Owning something is only what the user says they have: "I have no equipment, give me a barbell workout" gives equipment [] and requested_equipment ["barbell"].
 - injuries: one entry for every body area the message says is hurt, injured, or should be avoided or trained gently. area is one lowercase singular body part ("shoulder", "knee", "lower back"). level: "go_easy" if it is sore or they want to train it gently; "avoid" if they say not to use it or it is badly hurt; "none" if they say it has healed or is fine now. Use [] if the message mentions no body area.
 - difficulties: which exercise difficulties fit what the user says about their own experience in this message. null if it says nothing about their experience.
 - asked_harder / asked_easier: true only if the user asks for a harder or an easier workout. Never both.
@@ -35,6 +37,9 @@ Message: my left shoulder is sore so go easy on it. full body, and make it harde
 
 Message: my shoulder is fine now. 4 minute full body workout, no equipment
 {"intent": "workout", "duration_minutes": 4, "body_area": "full", "equipment": [], "injuries": [{"area": "shoulder", "level": "none"}], "difficulties": null, "asked_harder": false, "asked_easier": false, "reason": "Shoulder has healed; short full body workout without equipment."}
+
+Message: I have no equipment but give me a barbell workout, 15 minutes
+{"intent": "workout", "duration_minutes": 15, "body_area": null, "equipment": [], "requested_equipment": ["barbell"], "injuries": [], "difficulties": null, "asked_harder": false, "asked_easier": false, "reason": "No equipment owned; a barbell was requested but not owned."}
 
 Message: start a 20 minute timer
 {"intent": "timer", "duration_minutes": 20, "body_area": null, "equipment": null, "injuries": [], "difficulties": null, "asked_harder": false, "asked_easier": false, "reason": "The user wants a timer, not a workout."}

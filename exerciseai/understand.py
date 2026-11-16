@@ -24,7 +24,8 @@ class Understanding(BaseModel):
     intent: Literal["workout", "exercise_question", "timer", "medical", "nutrition", "other"]
     duration_minutes: int | None = Field(default=None, ge=1, le=180)
     body_area: Literal["upper", "lower", "core", "full"] | None = None
-    equipment: list[str] | None = None
+    equipment: list[str] | None = None  # what the user HAS (owned)
+    requested_equipment: list[str] = []  # what the user ASKS to use; counts only if also owned
     injuries: list[InjuryMention] = []
     difficulties: list[Literal["beginner", "intermediate", "advanced"]] | None = None
     asked_harder: bool = False

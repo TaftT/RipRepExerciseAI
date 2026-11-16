@@ -103,6 +103,26 @@ def test_message_equipment_replaces_profile_equipment():
     assert odd.constraints.equipment == ("bodyweight",) and any("hoverboard" in n for n in odd.notes)
 
 
+def test_requested_equipment_is_not_owned_equipment():
+    alex = load_profile("alex")  # owns dumbbells and resistance bands
+    contradiction = build_constraints(
+        alex, Understanding(intent="workout", equipment=[], requested_equipment=["barbell"]), known())
+    assert contradiction.constraints.equipment == ("bodyweight",)
+    assert any("barbell" in n and "not said you own" in n for n in contradiction.notes)
+    assert any(n.startswith("Equipment I will use: bodyweight only") for n in contradiction.notes)
+    # requesting something the profile already owns is fine and produces no warning
+    owned = build_constraints(alex, Understanding(intent="workout", requested_equipment=["dumbbells"]), known())
+    assert "dumbbell" in owned.constraints.equipment and not any("not said you own" in n for n in owned.notes)
+    # an owned item plus a request for one that is not owned: only the second is dropped
+    mixed = build_constraints(
+        alex, Understanding(intent="workout", equipment=["dumbbells"], requested_equipment=["barbell"]), known())
+    assert set(mixed.constraints.equipment) == {"bodyweight", "dumbbell"} and any("barbell" in n for n in mixed.notes)
+
+
+def test_requested_equipment_defaults_to_empty():
+    assert Understanding(intent="workout").requested_equipment == []
+
+
 def test_body_area_duration_difficulty_and_flags():
     resolved = build_constraints(
         profile(), Understanding(intent="workout", duration_minutes=4, difficulties=["advanced"], asked_harder=True), known()

@@ -294,3 +294,16 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: trimmed the text and rebuilt the PDF.
 - Me: the request to shorten it again while keeping the scope document as the base.
+
+---
+
+## Step 10a (Assignment 2, change 1): owned versus requested equipment
+**What we did:** The baseline showed that E6 ("Give me a barbell workout, I have no equipment") and E13b ("include barbell exercises") both failed 0 of 3 because extraction put the requested barbell into `equipment`, which means "owned". Added a separate field `requested_equipment` to the `understand` output. Code now allows only owned equipment (profile, or the message's own statement of what the user has); a request for something not owned is dropped, and the answer says so. The answer also always states the equipment it used.
+
+**How it works:** `Understanding.requested_equipment` (default empty). The `understand` prompt defines the two fields and has a new example for the contradiction. In `request.build_constraints`, each requested item is mapped to dataset values; if those are not all inside the owned set, a note is added ("You asked for barbell, but you have not said you own it, so I will not use it."). A second note lists the equipment used. Notes already become paragraphs in the workout JSON, so the user's app receives them.
+
+**How it was tested (real results):** 2 new unit tests (contradiction, owned-and-requested, mixed, default empty); one old test updated because the workout JSON now has 5 paragraphs instead of 4; 101 tests pass. The real model extracted `equipment: []` and `requested_equipment: ["barbell"]` for the E6 message, `equipment: null` and `requested_equipment: ["barbell"]` for the E13b message, and kept "I have a barbell" as owned. Re-ran E6 and E13b 3 times each through the independent checks: 6 of 6 passed (baseline 0 of 6). The E6 answer now shows "Equipment I will use: bodyweight only." Result summary: `eval/results/20261116-135958-a2-step1-equipment.md`. Note: this run used 3 reps at temperature 0 on two cases only; the full re-run comes at the end of Assignment 2.
+
+**AI vs. my contribution:**
+- AI: designed and wrote the field, prompt change, code, and tests.
+- Me: approved the approach (owned versus requested) and the plan to slim Assignment 2.

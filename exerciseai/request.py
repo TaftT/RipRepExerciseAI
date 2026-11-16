@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .filters import Constraints, Injury, make_constraints, make_injury, normalize_area
+from .filters import Constraints, Injury, equipment_values, make_constraints, make_injury, normalize_area
 from .profile import Profile
 from .understand import Understanding
 
@@ -47,6 +47,17 @@ def build_constraints(profile: Profile, understood: Understanding, known_equipme
     )
     if unknown:
         notes.append(f"I did not recognize this equipment and will not use it: {', '.join(unknown)}.")
+    if equipment is not None:
+        # Asking for equipment is not owning it: it counts only if the user also has it.
+        owned_values = set(constraints.equipment or ())
+        not_owned = [
+            name for name in understood.requested_equipment
+            if not set(equipment_values([name], known_equipment)[0]) <= owned_values
+        ]
+        if not_owned:
+            notes.append(f"You asked for {', '.join(not_owned)}, but you have not said you own it, so I will not use it.")
+        owned = sorted(owned_values - {"bodyweight"})
+        notes.append(f"Equipment I will use: bodyweight{' + ' + ', '.join(owned) if owned else ' only'}.")
     return Resolved(
         constraints=constraints,
         body_area=understood.body_area or "full",
