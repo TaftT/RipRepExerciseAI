@@ -259,3 +259,14 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: drafted the report from the scope documents, the evaluation records, and the traces, built the PDF pipeline, and verified the numbers.
 - Me: still to do: review and edit the draft, especially Section 7 (the account of AI assistance, which must be in my own words and accurate), add anything the instructor requires such as my name, and submit the PDF on Canvas.
+
+---
+
+## Step 9c: Shorter Assignment 1 report
+**What we did:** At the author's request, rewrote `report/assignment11-report.md` as a checkpoint report: 10 pages down to 4. Kept every required part (repository, problem and scope, proof of concept with one workflow figure, evaluation, one success and one failure, next-iteration plan, a short AI note). The case results are grouped into one table and the evidence is three short examples; the second figure and the long tables were cut.
+
+**How it was tested:** `report/build_report.py` rebuilt the PDF (4 pages) and its accessibility check passed (tagged, title and language, 1 H1 and 7 H2, one table with header cells, the figure with alt text). The numbers in the grouped table were re-derived from the baseline counts (34 of 57 runs passed all checks: 6 + 6 + 18 + 3 + 0 + 0 + 1). Pages 2 and 3 were rendered and viewed.
+
+**AI vs. my contribution:**
+- AI: shortened the text and rebuilt the PDF.
+- Me: decided the report should be a short checkpoint, not the final report; still to do: review, edit, and submit.
