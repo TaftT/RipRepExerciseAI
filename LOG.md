@@ -270,3 +270,16 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: shortened the text and rebuilt the PDF.
 - Me: decided the report should be a short checkpoint, not the final report; still to do: review, edit, and submit.
+
+---
+
+## Step 9d: Assignment 1 report rebuilt on the scope document
+**What we did:** At the author's request, rebuilt `report/assignment11-report.md` from `docs/SCOPE.md` (the author's own writing) as far as possible: problem, intended user, agent task, boundaries, use cases, success criteria, sources, the evaluation case table, PEAS, and the risks are the scope's wording, lightly trimmed. Added around it the tools as built, the architecture figure, the baseline results (a new result column on the scope's case table), selected evidence, one success, one failure, one limitation, what happened to each planned risk, and the November 16 plan. 8 pages.
+
+**How it works / where it departs from the scope:** The plan's tool list (four tools, one with explicit constraint arguments) is replaced by the five tools as built, and the report says so. Criteria cells in the case table are shortened, and the checks are described as computed independently from the exported JSON. A punctuation slip in the scope's E12 row was fixed in the report only; `docs/SCOPE.md` is unchanged.
+
+**How it was tested:** The PDF rebuilt and its accessibility check passed (tagged, title and language, 1 H1 and 15 H2, 4 tables with header cells, the figure with alt text). New numbers were re-derived from the baseline records (only 4 of 9 E9 runs finished: 3 + 1 + 0). The case-table page was rendered and viewed.
+
+**AI vs. my contribution:**
+- AI: assembled the report from the scope, added the results and evidence, rebuilt the PDF.
+- Me: the scope text that most of the report now uses (problem, user, agent task, boundaries, use cases, success criteria, sources, PEAS, risks), and the request to base the report on it.
