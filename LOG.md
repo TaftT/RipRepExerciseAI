@@ -283,3 +283,14 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: assembled the report from the scope, added the results and evidence, rebuilt the PDF.
 - Me: the scope text that most of the report now uses (problem, user, agent task, boundaries, use cases, success criteria, sources, PEAS, risks), and the request to base the report on it.
+
+---
+
+## Step 9e: Assignment 1 report shortened again
+**What we did:** At the author's request, shortened `report/assignment11-report.md` from 8 pages to 5, keeping the scope document's wording as the base. Merged the problem, user, and task sections; folded the sources, tools, and models into one short section; reduced the success criteria to three bullets and the risks to one limitation entry; kept the use-case table, the PEAS, the figure, and one case table with results; put the evidence inline in the success, failure, and limitation entries.
+
+**How it was tested:** The PDF rebuilt (5 pages) and its accessibility check passed (tagged, title and language, 1 H1 and 11 H2, 2 tables with header cells, the figure with alt text). The case-table page was rendered and viewed. No numbers changed from the earlier version.
+
+**AI vs. my contribution:**
+- AI: trimmed the text and rebuilt the PDF.
+- Me: the request to shorten it again while keeping the scope document as the base.
