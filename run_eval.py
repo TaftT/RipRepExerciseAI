@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
 from datetime import datetime
 from pathlib import Path
+
+if "--provider" in sys.argv[:-1]:  # must be set before exerciseai.config is first imported
+    os.environ["LLM_PROVIDER"] = sys.argv[sys.argv.index("--provider") + 1]
 
 from exerciseai import config
 from exerciseai.agent import run_agent
@@ -29,6 +33,7 @@ def main() -> None:
     parser.add_argument("--cases", type=Path, default=ROOT / "eval" / "cases.json")
     parser.add_argument("--reps", type=int, default=3)
     parser.add_argument("--only", help="comma-separated case ids, e.g. E1,E5")
+    parser.add_argument("--provider", choices=["golem", "gemini"], help="chat model provider (default: LLM_PROVIDER in .env, else golem)")
     parser.add_argument("--label", default="baseline")
     parser.add_argument("--resummarize", type=Path, help="rebuild the summary from an existing eval/runs/<dir>/records.json without running anything")
     parser.add_argument("--commit", help="with --resummarize: the code version the runs used")

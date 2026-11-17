@@ -20,7 +20,7 @@ from langgraph.graph.message import add_messages
 from pydantic import BaseModel, ValidationError
 from typing_extensions import TypedDict
 
-from . import ability, corpus, moves, plan_check, prescription, prompts
+from . import ability, corpus, llm, moves, plan_check, prescription, prompts
 from .feedback import FeedbackStore, JsonFileFeedbackStore
 from .filters import UnsupportedInjury
 from .profile import Profile, load_profile
@@ -122,6 +122,7 @@ class RunContext:
 
 def default_plan_fn(messages: list, tools: list, timeout: float = MAX_CALL_SECONDS) -> AIMessage:
     model = make_chat_model(max_tokens=3000, timeout=timeout).bind_tools(tools)
+    llm.THROTTLE.wait()
     return model.invoke(messages)
 
 

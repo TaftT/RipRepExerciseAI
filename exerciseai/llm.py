@@ -5,12 +5,14 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from . import config
+from .throttle import Throttle
 
-RETRIES = 2
+RETRIES = 3
+THROTTLE = Throttle(config.MIN_CALL_INTERVAL_S)  # shared with the planner calls (see agent.default_plan_fn)
 
 
 @dataclass(frozen=True)
@@ -21,6 +23,15 @@ class LLMResult:
     seconds: float
     model: str
     purpose: str = ""
+
+
+def retry_delay(error: HTTPError, attempt: int) -> float:
+    """Seconds to wait before retrying: the server's Retry-After if it sent one, else longer for a rate limit (429)."""
+    header = error.headers.get("Retry-After") if error.headers else None
+    try:
+        return min(60.0, max(1.0, float(header)))
+    except (TypeError, ValueError):
+        return 15.0 * (attempt + 1) if error.code == 429 else 2.0 * (attempt + 1)
 
 
 def chat(messages: list[dict], purpose: str = "", max_tokens: int = 500, temperature: float = 0.0) -> LLMResult:
@@ -38,6 +49,7 @@ def chat(messages: list[dict], purpose: str = "", max_tokens: int = 500, tempera
     )
     started = time.monotonic()
     for attempt in range(RETRIES + 1):
+        THROTTLE.wait()
         try:
             with urlopen(request, timeout=60) as response:
                 result = json.load(response)
@@ -45,7 +57,11 @@ def chat(messages: list[dict], purpose: str = "", max_tokens: int = 500, tempera
         except HTTPError as error:  # 429 and 503 are temporary ("high demand"); anything else is a real error
             if error.code not in (429, 503) or attempt == RETRIES:
                 raise
-            time.sleep(2 * (attempt + 1))
+            time.sleep(retry_delay(error, attempt))
+        except (TimeoutError, URLError, ConnectionError):  # a slow or dropped connection is worth another try too
+            if attempt == RETRIES:
+                raise
+            time.sleep(2.0 * (attempt + 1))
     usage = result.get("usage", {})
     return LLMResult(
         text=result["choices"][0]["message"].get("content") or "",

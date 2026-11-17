@@ -24,6 +24,10 @@ elif PROVIDER == "gemini":
 else:
     raise ValueError(f"LLM_PROVIDER must be 'golem' or 'gemini', not {PROVIDER!r}")
 
+# Minimum seconds between chat calls. Gemini's free tier answers 429 with "limit: 15" requests (taken to be per
+# minute: spacing calls 4.5 s apart ended the errors); Golem has no such limit. Override with LLM_MIN_INTERVAL_S.
+MIN_CALL_INTERVAL_S = float(os.getenv("LLM_MIN_INTERVAL_S", "4.5" if PROVIDER == "gemini" else "0"))
+
 # The Golem gateway serves embeddings through the same OpenAI-compatible API.
 EMBEDDING_BASE_URL = os.getenv("EMBEDDING_BASE_URL", GOLEM_BASE_URL).rstrip("/")
 EMBEDDING_API_KEY = GOLEM_API_KEY
