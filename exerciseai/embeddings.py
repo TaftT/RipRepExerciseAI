@@ -18,7 +18,7 @@ def embed(inputs: list[str]) -> tuple[list[list[float]], int]:
         data=json.dumps({"model": config.EMBEDDING_MODEL, "input": inputs}).encode("utf-8"),
         headers={
             "Content-Type": "application/json",
-            "Authorization": f"Bearer {config.LLM_API_KEY}",
+            "Authorization": f"Bearer {config.EMBEDDING_API_KEY}",
         },
         method="POST",
     )

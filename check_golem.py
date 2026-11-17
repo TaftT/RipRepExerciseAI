@@ -28,28 +28,28 @@ def step(name: str, fn) -> None:
 
 
 def models_available() -> str:
-    models = call(f"{config.LLM_BASE_URL}/models", key=config.LLM_API_KEY)["data"]
+    models = call(f"{config.GOLEM_BASE_URL}/models", key=config.GOLEM_API_KEY)["data"]
     ids = [m["id"] for m in models]
-    for needed in (config.LLM_MODEL, config.EMBEDDING_MODEL):
+    for needed in (config.GOLEM_MODEL, config.EMBEDDING_MODEL):
         if needed not in ids:
             raise RuntimeError(f"{needed!r} not listed; available: {ids}")
-    return f"chat={config.LLM_MODEL} embedding={config.EMBEDDING_MODEL}"
+    return f"chat={config.GOLEM_MODEL} embedding={config.EMBEDDING_MODEL}"
 
 
 def embed_dimension() -> str:
     body = {"model": config.EMBEDDING_MODEL, "input": ["a dumbbell shoulder press"]}
-    result = call(f"{config.EMBEDDING_BASE_URL}/embeddings", body, config.LLM_API_KEY)
+    result = call(f"{config.EMBEDDING_BASE_URL}/embeddings", body, config.GOLEM_API_KEY)
     return f"{len(result['data'])} vector, {len(result['data'][0]['embedding'])} dimensions"
 
 
 def chat_roundtrip() -> str:
     body = {
-        "model": config.LLM_MODEL,
+        "model": config.GOLEM_MODEL,
         "messages": [{"role": "user", "content": "Reply with the single word OK."}],
         "max_tokens": 20,
         "temperature": 0,
     }
-    result = call(f"{config.LLM_BASE_URL}/chat/completions", body, config.LLM_API_KEY)
+    result = call(f"{config.GOLEM_BASE_URL}/chat/completions", body, config.GOLEM_API_KEY)
     reply = result["choices"][0]["message"]["content"].strip()
     return f"reply={reply!r} usage={result.get('usage')}"
 

@@ -15,16 +15,16 @@ from pathlib import Path
 from typing import Annotated, Any, Callable
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
-from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from pydantic import BaseModel, ValidationError
 from typing_extensions import TypedDict
 
-from . import config, corpus, moves, plan_check, prescription, prompts
+from . import corpus, moves, plan_check, prescription, prompts
 from .filters import UnsupportedInjury
 from .profile import Profile, load_profile
 from .request import Resolved, build_constraints
+from .chat_model import make_chat_model
 from .tools import PlanItem, make_tools
 from .understand import Understanding, UnderstandError, understand
 from .workout_json import LIMITS, build_document, clean_paragraphs, clean_text
@@ -104,14 +104,7 @@ class RunContext:
 
 
 def default_plan_fn(messages: list, tools: list) -> AIMessage:
-    model = ChatOpenAI(
-        model=config.LLM_MODEL,
-        base_url=config.LLM_BASE_URL,
-        api_key=config.LLM_API_KEY,
-        temperature=0,
-        max_tokens=3000,
-        timeout=120,
-    ).bind_tools(tools)
+    model = make_chat_model(max_tokens=3000).bind_tools(tools)
     return model.invoke(messages)
 
 
