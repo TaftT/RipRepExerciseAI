@@ -62,6 +62,7 @@ def _json(value) -> str:
 
 def make_tools(resolved: Resolved, profile: Profile) -> list[StructuredTool]:
     constraints = resolved.constraints
+    seen: set[str] = set()  # ids already returned by earlier searches in this run
 
     def search_exercises(query: str, top_k: int = 8, body_part: str | None = None) -> str:
         top_k = max(1, min(int(top_k), MAX_TOP_K))
@@ -90,7 +91,16 @@ def make_tools(resolved: Resolved, profile: Profile) -> list[StructuredTool]:
         ]
         if not results:
             return _json({"results": [], "note": "no allowed exercises match; change the query or body_part"})
-        return _json({"results": results})
+        answer = {"results": results}
+        fresh = [r for r in results if r["id"] not in seen]
+        if len(fresh) * 2 < len(results):  # fewer than half are new: the planner is going in circles
+            answer["note"] = (
+                f"only {len(fresh)} of these {len(results)} exercises are new; the rest were already returned by earlier "
+                "searches. This user's limits leave few exercises for this area, so stop searching and draft the plan "
+                "from the exercises you have."
+            )
+        seen.update(r["id"] for r in results)
+        return _json(answer)
 
     def get_exercise_details(exercise_id: str) -> str:
         exercise = prescription.facts().get(exercise_id)

@@ -404,3 +404,20 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: investigated, wrote the limit, timeouts, progress output, and tests.
 - Me: reported the stall.
+
+---
+
+## Step 10i (Assignment 2, reliability): a planner that keeps searching (case E16c)
+**What we did:** The author pasted a Golem run of `chat.py --provider golem --user riley "give me a 15 minute lower body workout"` that ended in a safe failure: all 8 tool rounds were searches and no plan was ever drafted. Reading the trace: riley's knee is set to avoid, which (correctly) removes squats and lunges, but the planner kept searching for "squat", "lunges", "squat kettlebell", "squat dumbbell"; each search returned mostly the same glute bridges, clamshells, calf raises, and stretches. Gemini did not loop on the same request, Gemma did. It was added as case E16c (knee avoid, lower body, 15 minutes, requires an answer in the 13.5 to 15 minute window).
+
+**What we measured first:** On the code before this fix, E16c failed 3 of 3 (all at the tool-round limit; `a2-step5b-before-fix`).
+
+**How it works:** (1) `search_exercises` now tells the planner when fewer than half of a search's results are new ("only k of these n exercises are new ... stop searching and draft the plan from the exercises you have"). (2) From tool round 3, if the planner has not yet called `estimate_duration` or `check_plan`, the agent adds a short reminder of how many of the 8 rounds are used (a trace event `nudge` records it). These are code-side controls; the model still chooses the exercises.
+
+**How it was tested (real results):** 3 new tests (the nudge starts at round 3 and repeats until it drafts, and does not appear once a draft tool was called; the search note follows the "fewer than half new" rule exactly, checked against the returned ids, and each run starts with an empty memory); 144 tests pass. One test I wrote had a vacuous assertion (`... or True`); it was removed. Real runs on Golem, 3 reps each: a first version (note only at zero new results, nudge after round 4) improved E16c to 1 of 3 (`a2-step5b-after-fix`; the failing runs drafted too late to leave rounds for fixing a band error and an empty reply). The final version (note at less than half new, nudge after round 3) gave **E16c 3 of 3** (tokens 30k, was 47k to 59k) and all 18 runs passed across E1, E4, E6, E8, E12b, and E16c (`a2-step5b-after-fix2`). The author's exact command then answered in 14.7 s. Gemini was not re-run for this change.
+
+**Limits to state honestly:** The fix reduces wasted rounds; it does not stop the planner from choosing a plan that breaks a band (the first answers in E16c's traces had "15 reps is outside the default band 8-12"; validation caught and fixed that). E1 and E4 token counts rose between earlier runs (about 21k to 27k) before this change was made (E4's trace shows no nudge fired); I did not find the cause, and it did not change any result. The nudge rounds were tuned on this one case plus regression cases, so 3 might not be the best setting for other requests.
+
+**AI vs. my contribution:**
+- AI: read the trace, wrote the search note and the nudge, the tests, and the before-and-after measurements.
+- Me: found and reported the failing request.

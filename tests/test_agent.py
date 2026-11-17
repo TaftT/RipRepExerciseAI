@@ -243,3 +243,26 @@ def test_events_are_reported_as_they_happen_and_a_broken_listener_cannot_break_a
 
     again = run(tmp_path, understand_fn=understood(body_area="full"), plan_fn=scripted(final(GOOD)), on_event=broken)
     assert again.outcome == "answered"
+
+
+def test_a_planner_that_only_searches_is_nudged_from_round_three(tmp_path):
+    seen_by_planner = []
+
+    def searching(messages, tools):
+        seen_by_planner.append([m.content for m in messages if type(m).__name__ == "HumanMessage"])
+        return reply(calls=[("search_exercises", {"query": "x"})]) if len(seen_by_planner) < 5 else final(GOOD)
+
+    result = run(tmp_path, understand_fn=understood(body_area="full"), plan_fn=searching)
+    nudges = [e for e in trace_of(result)["events"] if e["node"] == "nudge"]
+    assert [e["tool_rounds"] for e in nudges] == [3, 4]  # reminded after every round until it drafts
+    assert any("without drafting a plan" in text for text in seen_by_planner[-1])
+    assert not any("without drafting a plan" in text for text in seen_by_planner[2])  # not before round 3
+
+
+def test_no_nudge_once_the_planner_has_called_a_draft_tool(tmp_path):
+    plan = [item("push-up")]
+    steps = iter([reply(calls=[("estimate_duration", {"items": plan})]), reply(calls=[("search_exercises", {"query": "x"})]),
+                  reply(calls=[("search_exercises", {"query": "y"})]), reply(calls=[("search_exercises", {"query": "z"})]),
+                  final(GOOD)])
+    result = run(tmp_path, understand_fn=understood(body_area="full"), plan_fn=lambda m, t: next(steps))
+    assert result.outcome == "answered" and not [e for e in trace_of(result)["events"] if e["node"] == "nudge"]

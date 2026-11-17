@@ -31,6 +31,8 @@ from .workout_json import LIMITS, build_document, clean_paragraphs, clean_text
 
 MAX_TOOL_ROUNDS = 8
 MAX_CALLS_PER_ROUND = 8
+NUDGE_AFTER_ROUNDS = 3  # remind a planner that is still only searching how much of its budget is gone
+DRAFT_TOOLS = ("estimate_duration", "check_plan")
 MAX_RETRIES = 2
 MAX_EMPTY_REPLIES = 2  # an empty model reply is a transport glitch, not a failed plan, so it has its own budget
 MAX_RUN_TOKENS = 60_000
@@ -90,6 +92,7 @@ class RunContext:
     document: dict | None = None
     detail: str = ""
     empty_replies: int = 0
+    drafted: bool = False  # the planner has called estimate_duration or check_plan
     events: list[dict] = field(default_factory=list)
     usage: list[dict] = field(default_factory=list)
     started: float = field(default_factory=time.monotonic)
@@ -272,6 +275,15 @@ def build_graph(ctx: RunContext):
                     content = json.dumps({"error": f"invalid arguments: {str(error)[:300]}"})
             ctx.log("tool", name=call["name"], args=call["args"], result=content[:1500])
             replies.append(ToolMessage(content=content, tool_call_id=call["id"], name=call["name"]))
+        ctx.drafted = ctx.drafted or any(call["name"] in DRAFT_TOOLS for call in last.tool_calls)
+        rounds_used = state["tool_rounds"] + 1
+        if rounds_used >= NUDGE_AFTER_ROUNDS and not ctx.drafted:
+            replies.append(HumanMessage(
+                f"You have used {rounds_used} of {MAX_TOOL_ROUNDS} tool rounds without drafting a plan. Draft the workout "
+                "now from the exercises you have found, call check_plan, and give the final JSON. Do not keep searching "
+                "for exercises this user's limits exclude."
+            ))
+            ctx.log("nudge", tool_rounds=rounds_used)
         return {
             "messages": replies,
             "tool_rounds": state["tool_rounds"] + 1,

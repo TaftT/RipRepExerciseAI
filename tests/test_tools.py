@@ -189,6 +189,24 @@ def test_tools_return_duration_help_only_when_outside_the_window():
     assert "duration_help" not in call(tool_map(profile, no_time)["estimate_duration"], items=short)
 
 
+def test_a_search_that_mostly_repeats_earlier_results_tells_the_planner_to_stop_searching():
+    profile, resolved = resolve()
+    search = tool_map(profile, resolved)["search_exercises"]
+    seen, flagged = set(), []
+    for query, top_k in [("push up", 8), ("push up", 8), ("push up", 15), ("squat", 8), ("plank", 8), ("push up", 8)]:
+        answer = call(search, query=query, top_k=top_k)
+        ids = [r["id"] for r in answer["results"]]
+        fresh = len([i for i in ids if i not in seen])
+        assert ("note" in answer) == (fresh * 2 < len(ids)), (query, fresh, len(ids))  # the rule: fewer than half new
+        if "note" in answer:
+            assert f"only {fresh} of these {len(ids)}" in answer["note"] and "draft the plan" in answer["note"]
+            flagged.append(query)
+        seen.update(ids)
+    assert flagged[:2] == ["push up", "push up"]  # the repeat, and the wider search that is mostly repeats
+    _, fresh_run = resolve()
+    assert "note" not in call(tool_map(profile, fresh_run)["search_exercises"], query="push up")  # each run starts fresh
+
+
 def test_search_results_are_trimmed_to_what_the_planner_needs():
     profile, resolved = resolve()
     row = call(tool_map(profile, resolved)["search_exercises"], query="push up")["results"][0]
