@@ -75,17 +75,31 @@ def test_chroma_matches_python_mirror(collection, stored):
         assert chroma_ids(collection, constraints) == python_ids(stored, constraints), constraints
 
 
+NOT_NEEDED = {"banded-seated-hip-abduction", "box-squat", "single-leg-box-squat",
+              "floor-kettlebell-pullover", "plate-loaded-glute-drive", "smith-machine-split-squat"}
+
+
+def bench_ids_from_raw_text():
+    """Exercises that need a bench, worked out here from the raw tags and text (a plain substring search)."""
+    found = set()
+    for e in corpus.load_exercises():
+        text = " ".join([e.get("name_en", ""), e.get("description_en", "")] + corpus.as_list(e.get("instructions_en"))).lower()
+        if "requires_bench" in corpus.as_list(e.get("tags")) or ("bench" in text and e["id"] not in NOT_NEEDED):
+            found.add(e["id"])
+    return found
+
+
 def raw_ids(equipment, bench_allowed):
     """Expected ids computed straight from the raw data, not from the filter code."""
-    return {
-        e["id"] for e in corpus.load_exercises()
-        if corpus.equipment(e) in equipment
-        and (bench_allowed or "requires_bench" not in corpus.as_list(e.get("tags")))
-    }
+    bench = bench_ids_from_raw_text()
+    return {e["id"] for e in corpus.load_exercises()
+            if corpus.equipment(e) in equipment and (bench_allowed or e["id"] not in bench)}
 
 
 def test_bench_exercises_need_a_bench(stored):
-    assert sum("requires_bench" in m["tags"] for m in stored.values()) == 83
+    # 83 carry RepDB's tag; 29 more are done on a bench per their own text (35 mention one, 6 reviewed as not needing it)
+    assert sum("requires_bench" in m["tags"] for m in stored.values()) == 112
+    assert {i for i, m in stored.items() if "requires_bench" in m["tags"]} == bench_ids_from_raw_text()
     without = Constraints(equipment=("bodyweight", "dumbbell"))
     with_bench = Constraints(equipment=("bodyweight", "dumbbell", "flat_bench"))
     assert python_ids(stored, without) == raw_ids({"bodyweight", "dumbbell"}, bench_allowed=False)
@@ -94,6 +108,9 @@ def test_bench_exercises_need_a_bench(stored):
     dumbbell_bench = next(i for i, m in stored.items() if m["equipment"] == "dumbbell" and "requires_bench" in m["tags"])
     assert dumbbell_bench not in python_ids(stored, without) and dumbbell_bench in python_ids(stored, with_bench)
     assert any("needs a bench" in r for r in without.explain(stored[dumbbell_bench]))
+    # an exercise that only carried the bench in its text is blocked too, and a "box or bench" one is not
+    assert "dumbbell-bench-pull" not in python_ids(stored, without) and "dumbbell-bench-pull" in python_ids(stored, with_bench)
+    assert "box-squat" in python_ids(stored, Constraints(equipment=("bodyweight",)))
     # no equipment limit at all means no bench limit either
     assert python_ids(stored, Constraints()) == set(stored)
 

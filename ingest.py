@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+
 import chromadb
 
 from exerciseai import config, corpus, embeddings, store
@@ -12,6 +14,9 @@ BACKUP_NAME = f"{store.COLLECTION_NAME}_backup"
 
 
 def main() -> None:
+    if "--metadata-only" in sys.argv:  # a derived rule changed: update stored metadata, keep the vectors
+        print(f"refreshed metadata for {store.refresh_metadata()} exercises (no embedding calls)")
+        return
     exercises = corpus.load_exercises()
     ids = [e["id"] for e in exercises]
     if len(set(ids)) != len(ids):
@@ -31,6 +36,7 @@ def main() -> None:
             "corpus_sha256": corpus.corpus_sha256(),
             "embedding_model": config.EMBEDDING_MODEL,
             "vector_dimensions": embeddings.DIMENSIONS,
+            "derived_rules": corpus.DERIVED_RULES_VERSION,
         },
     )
 

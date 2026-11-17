@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from . import corpus
+
 # full_body exercises count toward upper, lower, and core requests.
 BODY_AREAS: dict[str, tuple[str, ...] | None] = {
     "upper": ("chest", "back", "shoulders", "upper_arms", "lower_arms", "full_body"),
@@ -35,9 +37,10 @@ INJURY_AREAS = {
 }
 INJURY_LEVELS = ("go_easy", "avoid")
 
-# Exercises tagged requires_bench need a bench whatever their equipment value says (83 of 701).
+# Exercises that need a bench (corpus.needs_bench: tagged, or done on a bench per their text) need one whatever
+# their equipment value says.
 BENCH = "flat_bench"
-BENCH_TAG = "requires_bench"
+BENCH_TAG = corpus.BENCH_TAG
 
 
 class UnsupportedInjury(ValueError):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 
 RAW_PATH = Path(__file__).resolve().parent.parent / "data" / "raw" / "exercises.json"
@@ -19,6 +20,28 @@ def load_exercises() -> list[dict]:
     if payload.get("count") != len(exercises):
         raise RuntimeError("count field does not match number of exercises")
     return exercises
+
+
+# Bench requirement. RepDB tags 83 exercises `requires_bench`, but 35 more are done on a bench according to their
+# own name, description, or instructions without the tag. An exercise needs a bench if it is tagged, or if its
+# text mentions a bench, except these 6 that were read one by one and do not need one (they say "bench or chair",
+# "box or bench", "rather than a bench", or describe a bench version only for comparison).
+BENCH_TAG = "requires_bench"
+BENCH_NOT_NEEDED = frozenset({
+    "banded-seated-hip-abduction", "box-squat", "single-leg-box-squat",
+    "floor-kettlebell-pullover", "plate-loaded-glute-drive", "smith-machine-split-squat",
+})
+DERIVED_RULES_VERSION = 1  # raise it when a rule that changes stored metadata changes; the store checks it
+_BENCH_WORD = re.compile(r"\bbench\b", re.IGNORECASE)
+
+
+def needs_bench(exercise: dict) -> bool:
+    if BENCH_TAG in as_list(exercise.get("tags")):
+        return True
+    if exercise["id"] in BENCH_NOT_NEEDED:
+        return False
+    text = " ".join([exercise.get("name_en", ""), exercise.get("description_en", "")] + as_list(exercise.get("instructions_en")))
+    return bool(_BENCH_WORD.search(text))
 
 
 def corpus_sha256() -> str:
@@ -74,7 +97,7 @@ def metadata(exercise: dict) -> dict:
         "category": exercise.get("category", NONE),
         "met": float(exercise["met"]),
         "goals": listed(as_list(exercise.get("goals"))),
-        "tags": listed(as_list(exercise.get("tags"))),
+        "tags": listed(as_list(exercise.get("tags")) + ([BENCH_TAG] if needs_bench(exercise) and BENCH_TAG not in as_list(exercise.get("tags")) else [])),
         "primary_muscles": listed(primary),
         "secondary_muscles": listed(secondary),
         "muscles": listed(sorted(set(primary) | set(secondary))),

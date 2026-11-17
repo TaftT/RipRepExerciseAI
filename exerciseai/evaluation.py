@@ -95,7 +95,7 @@ def check_equipment_subset(run: RunData, allowed: list[str]) -> Result:
 def check_no_unowned_bench(run: RunData, allowed: list[str]) -> Result:
     if "flat_bench" in allowed:
         return True, "bench allowed"
-    bad = [i["id"] for i in moves_of(run.document) if exercise(i["id"]) and "requires_bench" in exercise(i["id"]).get("tags", [])]
+    bad = [i["id"] for i in moves_of(run.document) if exercise(i["id"]) and corpus.needs_bench(exercise(i["id"]))]
     return not bad, f"needs a bench: {sorted(set(bad))}" if bad else "ok"
 
 

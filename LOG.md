@@ -361,3 +361,18 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: wrote the provider switch, the signature handling, the scripts, and the tests; diagnosed the 400 and 429 errors; found the bench gap.
 - Me: chose to try Gemini, created the API key, and added it to `.env`.
+
+---
+
+## Step 10f (Assignment 2, change 2 revised): bench requirement from the exercise text
+**What we did:** The Gemini step showed an answer with "Dumbbell Bench Pull" for a user without a bench: its description says it is done on an incline bench, but it lacks RepDB's `requires_bench` tag. The data has 83 tagged exercises and 35 more that mention a bench in their name, description, or instructions. I read the 35 one by one: 29 need a bench (bench stretches, wrist curls seated on a bench, bench pull, dragon flag, and so on) and 6 do not ("bench or chair", "box or bench", "rather than a bench", "without setting up a bench", or a bench version mentioned only for comparison): `banded-seated-hip-abduction`, `box-squat`, `single-leg-box-squat`, `floor-kettlebell-pullover`, `plate-loaded-glute-drive`, `smith-machine-split-squat`. New rule `corpus.needs_bench`: tagged, or mentions a bench (word match), except those 6. 112 of 701 exercises now need a bench. Exercises with a special bench (preacher bench, hyperextension bench) are treated as needing a bench, the cautious direction (it can only remove variety).
+
+**How it works:** `corpus.metadata` adds the `requires_bench` tag from `needs_bench`, so the Chroma filter, the Python mirror, the moves export (`bench` in the equipment names), and the evaluation check all use one rule. Stored metadata was updated in place with `uv run python ingest.py --metadata-only` (no embedding calls; the vectors are built from the document text, which does not contain tags). The store now checks a `derived_rules` version in the collection metadata and refuses to open a stale store, so a changed rule cannot be silently skipped.
+
+**How it was tested (real results):** `test_filters` now works out the expected bench set itself from the raw tags and a plain substring search (112 stored, equal to the independently computed set), and checks that `dumbbell-bench-pull` is blocked without a bench and allowed with one, and that `box-squat` stays allowed; 122 tests pass. Re-ran E1, E2, E6 3 times each with the stricter check: 9 of 9 passed (`eval/results/20261116-190026-a2-step2b-bench-text.md`).
+
+**Limits to state honestly:** (1) The step 2 result of "9 of 9" used the tag only; this step's 9 of 9 uses the stricter rule, but the check and the filter share the same rule and the same reviewed list of 6, so the check mainly catches a stale or broken filter, not a wrong rule. (2) The 6 exceptions are my reading of the text; the author should review them (`corpus.BENCH_NOT_NEEDED`). (3) The 35 candidates came from a word search on three text fields; tips were not searched.
+
+**AI vs. my contribution:**
+- AI: found the gap, read the 35 entries, wrote the rule, refresh command, and tests.
+- Me: asked for the text-based rule and for the two-model comparison; the list of 6 still needs the author's review.

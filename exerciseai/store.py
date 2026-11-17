@@ -19,15 +19,28 @@ def open_collection():
         "corpus_sha256": corpus.corpus_sha256(),
         "embedding_model": config.EMBEDDING_MODEL,
         "vector_dimensions": embeddings.DIMENSIONS,
+        "derived_rules": corpus.DERIVED_RULES_VERSION,
     }
     for field, value in expected.items():
         if collection.metadata.get(field) != value:
-            raise RuntimeError(f"collection metadata mismatch for {field}; rerun ingest.py")
+            raise RuntimeError(f"collection metadata mismatch for {field}; rerun ingest.py (or ingest.py --metadata-only)")
     if collection.count() != len(corpus.load_exercises()):
         raise RuntimeError("collection size does not match the corpus; rerun ingest.py")
     if collection.configuration["hnsw"]["space"] != "cosine":
         raise RuntimeError("collection must use cosine distance; rerun ingest.py")
     return collection
+
+
+def refresh_metadata() -> int:
+    """Rewrite every record's metadata from the corpus without re-embedding (the vectors do not change)."""
+    client = chromadb.PersistentClient(path=str(CHROMA_PATH))
+    collection = client.get_collection(COLLECTION_NAME, embedding_function=None)
+    exercises = corpus.load_exercises()
+    if collection.count() != len(exercises):
+        raise RuntimeError("collection size does not match the corpus; rerun ingest.py")
+    collection.update(ids=[e["id"] for e in exercises], metadatas=[corpus.metadata(e) for e in exercises])
+    collection.modify(metadata={**collection.metadata, "derived_rules": corpus.DERIVED_RULES_VERSION})
+    return len(exercises)
 
 
 def search(query: str, top_k: int = 5, where: dict | None = None) -> list[dict]:

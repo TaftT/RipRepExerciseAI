@@ -37,7 +37,7 @@ def equipment_list(exercise: dict) -> list[str]:
     names = []
     if exercise.get("equipment"):
         names.append(equipment_name(exercise["equipment"]))
-    if "requires_bench" in corpus.as_list(exercise.get("tags")) and "bench" not in names:
+    if corpus.needs_bench(exercise) and "bench" not in names:
         names.append("bench")
     return names
 
