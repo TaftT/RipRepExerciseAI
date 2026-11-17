@@ -55,10 +55,12 @@ When a user needs "harder", or a heavier load isn't available (bodyweight, no he
 4. More sets.
 5. Longer holds for static exercises (e.g. plank 30 s → 45 s).
 
-**Starting prescription from the user's ability (planned for Assignment 2):**
+**Starting prescription from the user's ability (built in Assignment 2, `exerciseai/ability.py`):**
 - With no information, use the CDC default of 8-12 repetitions.
-- If the user reports a maximum below 8 (e.g. "I managed 4 push-ups"), prescribe a little above it (for example 5-6) instead of 8-12, then move toward 8-12 as the user gives feedback such as "6 push-ups was too easy." The "+1 to +2" step is our starting guess and will be tuned from feedback.
-- Never prescribe more than the bounds we set for reps, sets and hold time [bounds TBD].
+- A user can report a maximum ("I managed 4 push-ups"), or say that a prescription was too easy or too hard ("6 push-ups was too easy"). The newest report decides the next range for that exercise; a verdict with no number builds on the range before it. Reports are stored per user with a timestamp (`state/feedback/<user>.json`, gitignored), and the profile's `test_results` count as the oldest reports.
+- **The numbers are our starting guesses, not from a source, and are meant to be tuned from feedback.** Repetitions: a maximum below 8 gives max+1 to max+2 (4 becomes 5-6; a maximum of 8 or more needs no cap); too easy at r gives r+2 to r+4 (6 becomes 8-10); too hard at r gives r-3 to r-1, never below 3 (10 becomes 7-9). Holds (seconds): a maximum below 30 s gives +5 to +10 s; too easy at s gives +10 to +20 s; too hard at s gives s-15 to s-5, never below 15 s.
+- The range is enforced by code (both the planner's `check_plan` tool and the final validation): a plan that prescribes reps or seconds outside it for that exercise is rejected with the exact range. The model still chooses exercises, levels, and sets. Exercises are matched by exact name (ignoring case, hyphens, and plurals); an unmatched or ambiguous name is not recorded, and the user is told.
+- Limits: reps and holds for named exercises only; no weights; "that was too easy" with no exercise name is not used.
 
 ## 6. Prescription bands and timing (our assumptions, enforced by code)
 The model declares a level and picks numbers; `exerciseai/prescription.py` rejects numbers outside the level's band. **Only the 8-12 default repetition band comes from a source (CDC); everything else is a project assumption.**

@@ -173,7 +173,8 @@ def make_tools(resolved: Resolved, profile: Profile) -> list[StructuredTool]:
 
     def check_plan(items: list[PlanItem]) -> str:
         result = plan_check.check_plan(
-            _items(items), constraints, resolved.duration_minutes, resolved.body_area, resolved.asked_harder
+            _items(items), constraints, resolved.duration_minutes, resolved.body_area, resolved.asked_harder,
+            resolved.recommendations,
         )
         answer = {
             "ok": result.ok,

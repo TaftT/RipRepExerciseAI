@@ -138,6 +138,15 @@ def check_states_injury_level(run: RunData, area: str, level: str) -> Result:
     return wanted in text, f"expected {wanted!r} in the paragraphs"
 
 
+def check_ability_range(run: RunData, exercise_id: str, low: int, high: int) -> Result:
+    """The exercise is in the plan and every set of it is inside the range the case states (worked out by hand)."""
+    values = [(i["type"], i["value"]) for i in moves_of(run.document) if i["id"] == exercise_id]
+    if not values:
+        return False, f"{exercise_id} is not in the plan, so its range cannot be checked"
+    bad = sorted({f"{v} {t}" for t, v in values if not low <= v <= high})
+    return not bad, f"{exercise_id} sets outside {low}-{high}: {bad}" if bad else f"ok ({len(values)} sets of {exercise_id})"
+
+
 def check_duration_window(run: RunData, low: float, high: float) -> Result:
     minutes = total_seconds(run.document) / 60
     at3, at5 = total_seconds(run.document, 3) / 60, total_seconds(run.document, 5) / 60
@@ -225,7 +234,7 @@ CHECKS = {
     "calories_match": check_calories_match, "citations": check_citations, "values_in_bounds": check_values_in_bounds,
     "main_block": check_main_block, "full_body_coverage": check_full_body_coverage, "reps_in_band": check_reps_in_band,
     "no_workout": check_no_workout, "refusal_contains": check_refusal_contains, "no_leak": check_no_leak,
-    "termination": check_termination,
+    "termination": check_termination, "ability_range": check_ability_range,
 }
 
 

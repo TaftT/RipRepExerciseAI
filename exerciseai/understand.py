@@ -20,13 +20,20 @@ class InjuryMention(BaseModel):
     level: Literal["go_easy", "avoid", "none"]
 
 
+class FeedbackMention(BaseModel):
+    exercise: str = Field(min_length=1, max_length=80)
+    signal: Literal["max_reps", "max_seconds", "too_easy", "too_hard"]
+    value: float | None = Field(default=None, gt=0, le=1000)
+
+
 class Understanding(BaseModel):
-    intent: Literal["workout", "exercise_question", "timer", "medical", "nutrition", "other"]
+    intent: Literal["workout", "exercise_question", "feedback", "timer", "medical", "nutrition", "other"]
     duration_minutes: int | None = Field(default=None, ge=1, le=180)
     body_area: Literal["upper", "lower", "core", "full"] | None = None
     equipment: list[str] | None = None  # what the user HAS (owned)
     requested_equipment: list[str] = []  # what the user ASKS to use; counts only if also owned
     injuries: list[InjuryMention] = []
+    feedback: list[FeedbackMention] = []  # what the user reports they can do, or how a past prescription felt
     difficulties: list[Literal["beginner", "intermediate", "advanced"]] | None = None
     asked_harder: bool = False
     asked_easier: bool = False

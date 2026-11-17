@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 
-from . import corpus, prescription
+from . import ability, corpus, prescription
 from .filters import Constraints
 from .prescription import Item
 
@@ -150,6 +150,7 @@ def check_plan(
     duration_minutes: int | None = None,
     body_area: str = "full",
     asked_harder: bool = False,
+    abilities: dict | None = None,
 ) -> CheckResult:
     result = CheckResult()
     facts = prescription.facts()
@@ -162,6 +163,7 @@ def check_plan(
         return result
 
     result.errors.extend(prescription.validate_plan(items, asked_harder))
+    result.errors.extend(ability.check_items(items, abilities or {}))
     for item in items:
         for reason in constraints.explain(corpus.metadata(facts[item.exercise_id])):
             result.errors.append(f"{item.exercise_id}: not allowed for this user, it {reason}")

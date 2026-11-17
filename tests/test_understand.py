@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from pydantic import ValidationError
 
 from exerciseai import corpus
 from exerciseai.filters import UnsupportedInjury
@@ -132,3 +133,14 @@ def test_body_area_duration_difficulty_and_flags():
     assert resolved.duration_minutes == 4 and resolved.asked_harder and not resolved.asked_easier
     upper = build_constraints(profile(experience="advanced"), Understanding(intent="workout", body_area="upper", difficulties=["advanced"]), known())
     assert "chest" in upper.constraints.body_parts and upper.constraints.difficulties == ("advanced",)
+
+
+def test_feedback_mentions_are_validated():
+    mention = {"exercise": "push-ups", "signal": "max_reps", "value": 4}
+    parsed = parse_understanding(json.dumps({**VALID, "feedback": [mention]}))
+    assert parsed.feedback[0].exercise == "push-ups" and parsed.feedback[0].value == 4
+    assert parse_understanding(json.dumps({**VALID, "feedback": [{**mention, "value": None}]})).feedback[0].value is None
+    assert parse_understanding(json.dumps(VALID)).feedback == []  # the field is optional
+    for bad in ({"signal": "loved_it"}, {"value": 0}, {"value": -3}, {"value": 5000}, {"exercise": ""}):
+        with pytest.raises(ValidationError):
+            parse_understanding(json.dumps({**VALID, "feedback": [{**mention, **bad}]}))

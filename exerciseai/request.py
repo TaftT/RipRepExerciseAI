@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .filters import Constraints, Injury, area_name, equipment_values, make_constraints, make_injury, normalize_area
 from .profile import Profile
@@ -19,6 +19,7 @@ class Resolved:
     asked_harder: bool
     asked_easier: bool
     notes: list[str]  # shown to the user so a wrong reading can be corrected
+    recommendations: dict = field(default_factory=dict)  # exercise id -> ability.Recommendation, set by the agent
 
 
 def build_constraints(profile: Profile, understood: Understanding, known_equipment: set[str]) -> Resolved:

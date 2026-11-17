@@ -28,12 +28,14 @@ uv run python query_chroma.py --equipment dumbbells --body-area upper --injury s
 ```
 `ingest.py` embeds each exercise (English name, description, instructions, tips, muscles, equipment) with `EmbeddingGemma-2` and stores it in a local Chroma collection (`.chroma/`, cosine distance). Filterable fields (equipment, body part, difficulty, muscles, tags, MET) are stored as metadata.
 
+**Telling the agent what you can do.** Say it in a message, for example `uv run python chat.py --user morgan "6 push-ups was too easy"` or "I managed 4 push-ups". The report is saved per user in `state/feedback/<user>.json` (gitignored) and applies to every later request: the agent prescribes a range for that exercise and the validator rejects plans outside it. A message that only reports gets a short reply and no workout; a workout request can include a report. The profile's `test_results` (`pushups`, `plank_seconds`) count as the oldest reports.
+
 ## Running the agent
 ```sh
 uv run python chat.py --user alex --trace "I have 15 minutes and want an upper body workout with my dumbbells"
 uv run python chat.py --user alex --json "I have 12 minutes, full body, my shoulder is sore so go easy"
 ```
-`--user` is a synthetic profile in `data/profiles/` (alex, sam, kai, riley, jordan). Injury areas that can be filtered: shoulder, knee, lower back (wrist, elbow, ankle, hip, and neck fail safely). Each run writes a trace to `traces/` (gitignored). `--json` prints the workout in the workout app's format (see `docs/workout.schema.json`): one item per move and per set, rests as their own items, the RepDB exercise id on every move, and a `meta` block with the total time, calories, notes, and attribution. The calories, requested time, applied limits (such as a shoulder injury level), disclaimer, and attribution are also added as the last `paragraphs`, written by code, so the app can show them without reading `meta`. Runs that are refused or fail safely print an empty `workouts` list and the reason in `meta`.
+`--user` is a synthetic profile in `data/profiles/` (alex, sam, kai, riley, jordan, morgan). Injury areas that can be filtered: shoulder, knee, lower back (wrist, elbow, ankle, hip, and neck fail safely). Each run writes a trace to `traces/` (gitignored). `--json` prints the workout in the workout app's format (see `docs/workout.schema.json`): one item per move and per set, rests as their own items, the RepDB exercise id on every move, and a `meta` block with the total time, calories, notes, and attribution. The calories, requested time, applied limits (such as a shoulder injury level), disclaimer, and attribution are also added as the last `paragraphs`, written by code, so the app can show them without reading `meta`. Runs that are refused or fail safely print an empty `workouts` list and the reason in `meta`.
 
 ## Evaluation
 ```sh

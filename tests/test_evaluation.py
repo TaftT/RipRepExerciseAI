@@ -220,3 +220,18 @@ def test_error_kinds_and_trace_findings(tmp_path):
     assert "a rest or transition value outside its limits x1" in text
     assert "Runs that stopped at a limit (tool rounds or tokens): 1" in text
     assert "1 of 1 with a requested time had a last duration estimate inside the window" in text
+
+
+def test_ability_range_check_needs_the_exercise_and_every_set_inside_the_range():
+    inside = run_of([Item("push-up", "easier", 2, reps=5), Item("plank", "default", 1, seconds=30)])
+    assert ev.check_ability_range(inside, "push-up", 5, 6)[0]
+    mixed = run_of([Item("push-up", "easier", 2, reps=5), Item("push-up", "default", 1, reps=10)])
+    passed, detail = ev.check_ability_range(mixed, "push-up", 5, 6)
+    assert not passed and "10 reps" in detail
+    below = run_of([Item("push-up", "easier", 2, reps=4)])
+    assert not ev.check_ability_range(below, "push-up", 5, 6)[0]  # a floor too, so the user progresses
+    absent = run_of([Item("plank", "default", 1, seconds=30)])
+    passed, detail = ev.check_ability_range(absent, "push-up", 5, 6)
+    assert not passed and "not in the plan" in detail  # no vacuous pass
+    assert not ev.check_ability_range(run_of(), "push-up", 5, 6)[0]  # a run with no workout fails too
+    assert "ability_range" in ev.CHECKS

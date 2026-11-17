@@ -12,6 +12,7 @@ from pathlib import Path
 
 from exerciseai import config
 from exerciseai.agent import run_agent
+from exerciseai.feedback import MemoryFeedbackStore
 from exerciseai.eval_report import record_of, summarize
 from exerciseai.evaluation import RunData
 
@@ -56,7 +57,10 @@ def main() -> None:
     for rep in range(1, args.reps + 1):
         for case in cases:
             try:
-                result = run_agent(case["profile"], case["message"])
+                store = MemoryFeedbackStore()  # one per run: reports never leak between runs or into a real user's file
+                for earlier in case.get("before", []):  # messages sent first in the same conversation (not evaluated)
+                    run_agent(case["profile"], earlier, feedback_store=store)
+                result = run_agent(case["profile"], case["message"], feedback_store=store)
                 trace = json.loads(result.trace_path.read_text(encoding="utf-8"))
                 run = RunData(case, result.outcome, result.answer, result.to_json(), trace["counters"], profile_id=case["profile"])
                 record = record_of(case, rep, run, result.total_tokens, result.seconds, str(result.trace_path))

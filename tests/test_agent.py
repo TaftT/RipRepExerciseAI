@@ -6,6 +6,7 @@ import pytest
 from langchain_core.messages import AIMessage
 
 from exerciseai import embeddings
+from exerciseai.feedback import MemoryFeedbackStore
 from exerciseai.agent import MAX_MESSAGE_CHARS, run_agent
 from exerciseai.understand import Understanding
 
@@ -52,7 +53,9 @@ def trace_of(result):
     return json.loads(result.trace_path.read_text(encoding="utf-8"))
 
 
-def run(tmp_path, message="a workout", user="alex", **kw):
+def run(tmp_path, message="a workout", user="morgan", **kw):
+    # morgan has no reported abilities (alex's profile caps push-ups); the store is throwaway so no state file is touched
+    kw.setdefault("feedback_store", MemoryFeedbackStore())
     return run_agent(user, message, trace_dir=tmp_path, **kw)
 
 
@@ -266,3 +269,100 @@ def test_no_nudge_once_the_planner_has_called_a_draft_tool(tmp_path):
                   final(GOOD)])
     result = run(tmp_path, understand_fn=understood(body_area="full"), plan_fn=lambda m, t: next(steps))
     assert result.outcome == "answered" and not [e for e in trace_of(result)["events"] if e["node"] == "nudge"]
+
+
+# --- reported abilities and feedback -------------------------------------------------------------
+
+def reported(exercise, signal, value=None):
+    return {"exercise": exercise, "signal": signal, "value": value}
+
+
+def errors_seen(result):
+    return [err for e in trace_of(result)["events"] if e["node"] == "validate" for err in e["errors"]]
+
+
+def test_feedback_only_message_is_stored_and_acknowledged_without_a_workout(tmp_path):
+    store = MemoryFeedbackStore()
+    result = run(tmp_path, understand_fn=understood(intent="feedback", feedback=[reported("push-ups", "max_reps", 4)]),
+                 plan_fn=never, feedback_store=store)
+    assert result.outcome == "feedback_saved" and result.to_json()["workouts"] == []
+    assert "Noted for Push-Up" in result.answer and "5-6 reps" in result.answer and "maximum of 4" in result.answer
+    assert [(r.exercise_id, r.signal, r.value) for r in store.history("morgan")] == [("push-up", "max_reps", 4)]
+
+
+def test_feedback_that_names_nothing_usable_is_not_stored(tmp_path):
+    store = MemoryFeedbackStore()
+    empty = run(tmp_path, understand_fn=understood(intent="feedback"), plan_fn=never, feedback_store=store)
+    assert empty.outcome == "feedback_unclear" and "I managed 4 push-ups" in empty.answer
+    unknown = run(tmp_path, understand_fn=understood(intent="feedback", feedback=[reported("quantum teleport", "too_easy", 6)]),
+                  plan_fn=never, feedback_store=store)
+    assert unknown.outcome == "feedback_unclear" and "couldn't tell which exercise" in unknown.answer
+    assert store.history("morgan") == []
+
+
+def test_a_hold_is_recorded_in_seconds_and_hold_times_for_other_moves_are_refused(tmp_path):
+    store = MemoryFeedbackStore()
+    result = run(tmp_path, understand_fn=understood(intent="feedback", feedback=[
+        reported("plank", "max_reps", 20), reported("push-ups", "max_seconds", 30)]), plan_fn=never, feedback_store=store)
+    assert [(r.exercise_id, r.signal) for r in store.history("morgan")] == [("plank", "max_seconds")]
+    assert "25-30 seconds" in result.answer and "not hold times" in result.answer
+
+
+def test_a_verdict_without_a_number_is_kept_but_says_a_number_is_needed(tmp_path):
+    result = run(tmp_path, understand_fn=understood(intent="feedback", feedback=[reported("push-ups", "too_easy")]), plan_fn=never)
+    assert result.outcome == "feedback_saved" and "how many reps or seconds" in result.answer
+
+
+def test_a_reported_maximum_in_a_workout_request_caps_that_exercise(tmp_path):
+    store = MemoryFeedbackStore()
+    too_many = [item("push-up", level="easier", reps=10), item("bodyweight-squat"), item("plank", reps=None, seconds=30, tempo_s=None)]
+    fixed = [item("push-up", level="easier", reps=5), item("bodyweight-squat"), item("plank", reps=None, seconds=30, tempo_s=None)]
+    result = run(tmp_path, understand_fn=understood(body_area="full", feedback=[reported("push-ups", "max_reps", 4)]),
+                 plan_fn=scripted(final(too_many), final(fixed)), feedback_store=store)
+    assert result.outcome == "answered" and trace_of(result)["counters"]["retries"] == 1
+    assert any("push-up: 10 reps is outside 5-6" in err and "maximum of 4" in err for err in errors_seen(result))
+    assert [r.value for r in store.history("morgan")] == [4]
+    assert any("Noted for Push-Up" in p for p in result.to_json()["workouts"][0]["paragraphs"])
+
+
+def test_the_planner_sees_the_range_in_its_request_context(tmp_path):
+    seen = []
+
+    def planner(messages, tools):
+        seen.append(messages[1].content)
+        return final(GOOD)
+
+    run(tmp_path, understand_fn=understood(body_area="full", feedback=[reported("push-ups", "max_reps", 4)]),
+        plan_fn=planner, feedback_store=MemoryFeedbackStore())
+    assert "Abilities this user reported" in seen[0] and "push-up: prescribe 5-6 reps" in seen[0]
+    quiet = []
+    run(tmp_path, understand_fn=understood(body_area="full"),
+        plan_fn=lambda m, t: (quiet.append(m[1].content), final(GOOD))[1])
+    assert "Abilities this user reported" not in quiet[0]
+
+
+def test_profile_test_results_are_enforced_even_without_a_message(tmp_path):
+    # alex's profile says 4 push-ups
+    too_many = [item("push-up", reps=10), item("bodyweight-squat"), item("plank", reps=None, seconds=30, tempo_s=None)]
+    fine = [item("push-up", level="easier", reps=6), item("bodyweight-squat"), item("plank", reps=None, seconds=30, tempo_s=None)]
+    result = run(tmp_path, user="alex", understand_fn=understood(body_area="full"), plan_fn=scripted(final(too_many), final(fine)))
+    assert result.outcome == "answered" and any("push-up: 10 reps is outside 5-6" in err for err in errors_seen(result))
+
+
+def test_the_final_validation_enforces_the_range_even_if_the_planner_never_called_the_tool(tmp_path):
+    too_many = [item("push-up", reps=10), item("bodyweight-squat"), item("plank", reps=None, seconds=30, tempo_s=None)]
+    result = run(tmp_path, user="alex", understand_fn=understood(body_area="full"),
+                 plan_fn=scripted(final(too_many), final(too_many), final(too_many)))
+    assert result.outcome == "safe_failure:validation_failed"
+
+
+def test_a_later_report_replaces_an_earlier_one_across_runs(tmp_path):
+    store = MemoryFeedbackStore()
+    run(tmp_path, user="alex", understand_fn=understood(intent="feedback", feedback=[reported("push-ups", "too_easy", 6)]),
+        plan_fn=never, feedback_store=store)  # 6 was too easy: now 8-10, replacing the profile's 4
+    old_value = [item("push-up", level="easier", reps=6), item("bodyweight-squat"), item("plank", reps=None, seconds=30, tempo_s=None)]
+    new_value = [item("push-up", reps=9), item("bodyweight-squat"), item("plank", reps=None, seconds=30, tempo_s=None)]
+    result = run(tmp_path, user="alex", understand_fn=understood(body_area="full"),
+                 plan_fn=scripted(final(old_value), final(new_value)), feedback_store=store)
+    assert result.outcome == "answered"
+    assert any("push-up: 6 reps is outside 8-10" in err and "6 reps was too easy" in err for err in errors_seen(result))

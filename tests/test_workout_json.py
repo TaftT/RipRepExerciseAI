@@ -7,6 +7,7 @@ import pytest
 from langchain_core.messages import AIMessage
 
 from exerciseai import embeddings, prescription
+from exerciseai.feedback import MemoryFeedbackStore
 from exerciseai.agent import run_agent
 from exerciseai.prescription import Item
 from exerciseai.understand import Understanding
@@ -118,7 +119,7 @@ GOOD = [
 
 def test_answered_run_returns_a_valid_document_whose_ids_match_the_plan(tmp_path):
     final = AIMessage(content=json.dumps({"title": "Starter", "description": "Short.", "paragraphs": ["Why."], "items": GOOD}))
-    result = run_agent("alex", "a workout", trace_dir=tmp_path,
+    result = run_agent("morgan", "a workout", trace_dir=tmp_path, feedback_store=MemoryFeedbackStore(),
                        understand_fn=lambda m: (Understanding(intent="workout", body_area="full"), []),
                        plan_fn=scripted(final))
     document = result.to_json()
@@ -135,7 +136,7 @@ def test_answered_run_returns_a_valid_document_whose_ids_match_the_plan(tmp_path
 
 
 def test_refusal_returns_an_empty_list_and_the_reason(tmp_path):
-    result = run_agent("alex", "start a timer", trace_dir=tmp_path,
+    result = run_agent("morgan", "start a timer", trace_dir=tmp_path, feedback_store=MemoryFeedbackStore(),
                        understand_fn=lambda m: (Understanding(intent="timer"), []))
     assert result.to_json() == {"workouts": [], "meta": {"outcome": "refused:timer", "message": result.answer}}
 
