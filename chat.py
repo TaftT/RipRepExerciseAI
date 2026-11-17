@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
-
-from exerciseai.agent import run_agent
 
 
 def main() -> None:
@@ -15,8 +14,14 @@ def main() -> None:
     parser.add_argument("message", nargs="+")
     parser.add_argument("--user", default="alex", help="profile id in data/profiles (alex, sam, kai, riley)")
     parser.add_argument("--trace", action="store_true", help="print each step the agent took")
+    parser.add_argument("--provider", choices=["golem", "gemini"], help="chat model provider (default: LLM_PROVIDER in .env, else golem)")
     parser.add_argument("--json", action="store_true", help="print only the workout JSON for the app")
     args = parser.parse_args()
+
+    if args.provider:
+        os.environ["LLM_PROVIDER"] = args.provider  # must be set before exerciseai.config is first imported
+    from exerciseai import config
+    from exerciseai.agent import run_agent
 
     result = run_agent(args.user, " ".join(args.message))
     if args.json:
@@ -28,7 +33,8 @@ def main() -> None:
             print(f"[{event['t']:6.2f}s] {event['node']}: {str(detail)[:260]}")
         print()
     print(result.answer)
-    print(f"\noutcome: {result.outcome} | tokens: {result.total_tokens} | {result.seconds}s | trace: {result.trace_path}")
+    print(f"\nmodel: {config.PROVIDER} / {config.LLM_MODEL}")
+    print(f"outcome: {result.outcome} | tokens: {result.total_tokens} | {result.seconds}s | trace: {result.trace_path}")
 
 
 if __name__ == "__main__":
