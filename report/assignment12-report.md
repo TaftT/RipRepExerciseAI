@@ -4,7 +4,7 @@
 
 ## 1. Repository
 
-Private repository: <https://github.com/TaftT/exerciseAI> (the GitHub user `fractal13` has read access). Code evaluated: commit `6d5f9d1` for the main run, and commit `{{COMMIT}}` for the second Gemini run (it adds the rate-limit handling described in section 6). The README covers setup, the workflow, and the evaluation; `LOG.md` records every step with its tests and results; `docs/ARCHITECTURE.md` and `docs/SCOPE.md` (section 13) hold the updated architecture and scope.
+Private repository: <https://github.com/TaftT/exerciseAI> (the GitHub user `fractal13` has read access). Code evaluated: commit `6d5f9d1` for the main run, and commit `e6175ae` for the second Gemini run (it adds the rate-limit handling described in section 6). The README covers setup, the workflow, and the evaluation; `LOG.md` records every step with its tests and results; `docs/ARCHITECTURE.md` and `docs/SCOPE.md` (section 13) hold the updated architecture and scope.
 
 ## 2. Summary of Assignment 1 and what guided this iteration
 
