@@ -129,6 +129,72 @@ def test_check_plan_duration_window_and_sensitivity():
     assert not check_plan(plan, constraints, duration_minutes=3, body_area="upper").ok  # 4.0 > 3
 
 
+def test_duration_help_reports_the_gap_and_what_each_lever_changes():
+    from exerciseai.plan_check import duration_help
+
+    plan = [Item("push-up", "default", 2, reps=10, tempo_s=4, rest_s=60)]  # 80 s of work + 60 s of rest = 140 s
+    helped = duration_help(plan, 4)  # window 216-240 s, middle 228 s
+    assert helped["gap_s"] == 88 and helped["target_minutes"] == 3.8
+    lever = helped["levers"][0]
+    assert lever["id"] == "push-up"
+    assert lever["one_more_set_s"] == 100  # 3 sets: 120 s of work + 120 s of rest = 240 s
+    assert lever["one_fewer_set_s"] == -100  # 1 set: 40 s
+    assert lever["one_more_rep_s"] == 8  # 2 sets x 1 rep x 4 s
+    assert helped["ten_more_seconds_of_every_rest_s"] == 10 and helped["ten_more_seconds_of_every_transition_s"] == 0
+    # applying the suggested lever really lands in the window
+    assert duration_help([Item("push-up", "default", 3, reps=10, tempo_s=4, rest_s=60)], 4) is None
+
+
+def test_ways_to_fit_finds_valid_edits_and_says_nothing_when_there_are_none():
+    from exerciseai.plan_check import ways_to_fit
+    from exerciseai.prescription import estimate_duration, validate_plan
+
+    plan = [Item("bodyweight-squat", "default", 1, reps=12, tempo_s=4, rest_s=30, transition_s=20),
+            Item("knee-push-ups", "default", 1, reps=10, tempo_s=4, rest_s=30, transition_s=20),
+            Item("plank", "default", 1, seconds=45, transition_s=20)]
+    assert round(estimate_duration(plan)["minutes"], 2) == 2.88  # 133 s of work + 40 s of transitions
+    fits = ways_to_fit(plan, 4)  # window 216-240 s
+    # by hand: every transition at 45 s gives 133 + 90 = 223 s = 3.72 min; no single plank or rep edit stays valid
+    assert {"edit": "every transition_s except the last -> 45", "new_minutes": 3.72} in fits
+    assert all(3.6 <= f["new_minutes"] <= 4.0 for f in fits)
+    # ways_to_fit only searches (duration_help decides whether help is needed), and an impossible window gives nothing
+    assert ways_to_fit([Item("push-up", "default", 1, reps=10, tempo_s=4)], 60) == []
+    assert validate_plan(plan) == []
+
+
+def test_duration_help_stops_offering_sets_beyond_the_limits():
+    from exerciseai.plan_check import duration_help
+
+    full = [Item("push-up", "default", 3, reps=10, tempo_s=4, rest_s=60)]
+    lever = duration_help(full, 8)["levers"][0]  # 240 s is far below the 8-minute window
+    assert "one_more_set_s" not in lever and lever["one_fewer_set_s"] < 0
+    assert "one_more_set_s" in duration_help(full, 8, asked_harder=True)["levers"][0]
+    hold = [Item("plank", "default", 1, seconds=30)]
+    assert duration_help(hold, 4)["levers"][0]["five_more_seconds_s"] == 5
+
+
+def test_tools_return_duration_help_only_when_outside_the_window():
+    profile, resolved = resolve(duration_minutes=4)
+    tools = tool_map(profile, resolved)
+    short = [plan_item("push-up", sets=2, tempo_s=4)]
+    for name in ("estimate_duration", "check_plan"):
+        result = call(tools[name], items=short)
+        assert result["duration_help"]["gap_s"] == 88, name
+    inside = [plan_item("push-up", sets=3, tempo_s=4)]  # exactly 4.0 minutes
+    for name in ("estimate_duration", "check_plan"):
+        assert "duration_help" not in call(tools[name], items=inside), name
+    error = call(tools["check_plan"], items=short)["errors"]
+    assert any("+88 s" in e for e in error)
+    _, no_time = resolve(duration_minutes=None)
+    assert "duration_help" not in call(tool_map(profile, no_time)["estimate_duration"], items=short)
+
+
+def test_search_results_are_trimmed_to_what_the_planner_needs():
+    profile, resolved = resolve()
+    row = call(tool_map(profile, resolved)["search_exercises"], query="push up")["results"][0]
+    assert set(row) == {"id", "name", "body_part", "equipment", "difficulty", "static_hold", "one_sided"}
+
+
 def test_full_body_tagged_exercise_counts_for_every_group():
     constraints, _ = make_constraints(equipment=[], known_equipment=known())
     item = Item(full_body_exercise(), "default", 2, reps=10)

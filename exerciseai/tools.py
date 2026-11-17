@@ -57,7 +57,7 @@ class PlanArgs(BaseModel):
 
 
 def _json(value) -> str:
-    return json.dumps(value, ensure_ascii=False)
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))  # compact: tool results are resent every round
 
 
 def make_tools(resolved: Resolved, profile: Profile) -> list[StructuredTool]:
@@ -85,8 +85,6 @@ def make_tools(resolved: Resolved, profile: Profile) -> list[StructuredTool]:
                 "difficulty": row["metadata"]["difficulty"],
                 "static_hold": row["metadata"]["force_type"] == "static",
                 "one_sided": bool(facts[row["id"]].get("is_unilateral")),
-                "met": row["metadata"]["met"],
-                "score": round(row["score"], 3),
             }
             for row in rows
         ]
@@ -129,18 +127,21 @@ def make_tools(resolved: Resolved, profile: Profile) -> list[StructuredTool]:
         if not prescription.computable(plan):
             return _json({"errors": prescription.validate_plan(plan, resolved.asked_harder)})
         timing = prescription.estimate_duration(plan)
-        return _json(
-            {
-                "minutes": round(timing["minutes"], 2),
-                "minutes_at_3s_per_rep": round(prescription.estimate_duration(plan, tempo_override=3)["minutes"], 2),
-                "minutes_at_5s_per_rep": round(prescription.estimate_duration(plan, tempo_override=5)["minutes"], 2),
-                "work_s": timing["work_s"],
-                "rest_s": timing["rest_s"],
-                "transition_s": timing["transition_s"],
-                "requested_minutes": resolved.duration_minutes,
-                "errors": prescription.validate_plan(plan, resolved.asked_harder),
-            }
-        )
+        answer = {
+            "minutes": round(timing["minutes"], 2),
+            "minutes_at_3s_per_rep": round(prescription.estimate_duration(plan, tempo_override=3)["minutes"], 2),
+            "minutes_at_5s_per_rep": round(prescription.estimate_duration(plan, tempo_override=5)["minutes"], 2),
+            "work_s": timing["work_s"],
+            "rest_s": timing["rest_s"],
+            "transition_s": timing["transition_s"],
+            "requested_minutes": resolved.duration_minutes,
+            "errors": prescription.validate_plan(plan, resolved.asked_harder),
+        }
+        if resolved.duration_minutes:
+            helped = plan_check.duration_help(plan, resolved.duration_minutes, resolved.asked_harder)
+            if helped:
+                answer["duration_help"] = helped
+        return _json(answer)
 
     def calculate_calories(items: list[PlanItem]) -> str:
         plan = _items(items)
@@ -164,17 +165,18 @@ def make_tools(resolved: Resolved, profile: Profile) -> list[StructuredTool]:
         result = plan_check.check_plan(
             _items(items), constraints, resolved.duration_minutes, resolved.body_area, resolved.asked_harder
         )
-        return _json(
-            {
-                "ok": result.ok,
-                "errors": result.errors,
-                "warnings": result.warnings,
-                "minutes": result.minutes,
-                "minutes_at_3s_per_rep": result.minutes_at_3s,
-                "minutes_at_5s_per_rep": result.minutes_at_5s,
-                "requested_minutes": resolved.duration_minutes,
-            }
-        )
+        answer = {
+            "ok": result.ok,
+            "errors": result.errors,
+            "warnings": result.warnings,
+            "minutes": result.minutes,
+            "minutes_at_3s_per_rep": result.minutes_at_3s,
+            "minutes_at_5s_per_rep": result.minutes_at_5s,
+            "requested_minutes": resolved.duration_minutes,
+        }
+        if result.duration_help:
+            answer["duration_help"] = result.duration_help
+        return _json(answer)
 
     return [
         StructuredTool.from_function(

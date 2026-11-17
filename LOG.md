@@ -333,3 +333,16 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: found the cases in the traces, wrote the fixes and tests.
 - Me: approved the plan; the validator limits themselves (rest and transition ranges) were my earlier design decisions.
+
+---
+
+## Step 10d (Assignment 2, change 4): duration convergence and smaller tool results
+**What we did:** The baseline and the step 3 re-run showed the time-window cases burning all their tool rounds: in E12b the planner changed the plan blindly (2.2, 6.33, 2.37, 2.88, 4.02 minutes against a 3.6 to 4.0 window) and hit the 8-round limit, and E8 used about 62k tokens. When a requested time is outside its window, `estimate_duration` and `check_plan` now also return `duration_help`: `gap_s` (seconds to add or remove to reach the middle of the window), `levers` (what one more or fewer set, +1 rep or +5 s, and +10 s of every transition or rest would change), and `ways_to_fit`, edits that code has already verified land inside the window with every value valid (first one edit, and if none works, two edits to different values; at most 3 suggestions, closest to the middle first). The validator error also states the gap. Search results no longer include `score` and `met` (the planner does not need them), and tool results use compact JSON. The planner prompt got two sentences describing `duration_help`.
+
+**How it works:** `plan_check.duration_help` and `plan_check.ways_to_fit` use `prescription.estimate_duration` and `validate_plan` only (pure arithmetic, no model). The model still decides what is in the workout and may ignore the suggestions; code only searches values it could try. The search takes about 0.03 s.
+
+**How it was tested (real results):** 5 new tests with values worked out by hand (for example a 2-set push-up plan at 140 s against a 4-minute request: gap 88 s, one more set +100 s, one more rep +8 s; the E12b plan at 173 s: setting every transition to 45 s gives 223 s = 3.72 min); 112 tests pass. Real runs, 3 reps each at temperature 0 (`eval/results/20261116-144555-a2-step4-ways.md`): E12b answered 3 of 3 and passed all checks (baseline and step 3: 0 of 3), E8 3 of 3 with tokens 28k (was 62k), E9b 3 of 3 with 26k (was 33k), E1 3 of 3 (21k, unchanged), E4 3 of 3 (20.8k, unchanged). A run in between that only had the gap and levers (no `ways_to_fit`) still failed E12b 3 of 3 (`a2-step4-duration`), so the concrete suggestions made the difference for E12b. E12b run 1 reached the checked plan in 6 rounds (2.2, 6.27, 5.27, 3.77 minutes); the planner still overshoots sometimes. **Caveat:** I changed the advice and the smaller results together, so the token drop cannot be divided between them; E1 and E4 (no window problem) did not change, which suggests most of the saving comes from fewer rounds. E9 ordering still cannot be evaluated here (only the harder case was run).
+
+**AI vs. my contribution:**
+- AI: designed the gap/levers/ways_to_fit output, wrote the code and tests, ran and read the traces.
+- Me: approved the step plan; the time window (90 to 100 percent) and the rule that the model, not code, decides the workout are my design decisions from earlier steps.
