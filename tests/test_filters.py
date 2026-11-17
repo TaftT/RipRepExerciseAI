@@ -42,9 +42,51 @@ def test_equipment_mapping():
     assert equipment_values(["bands"], known_equipment())[0] == ["bodyweight", "loop_band", "resistance_band"]
 
 
-def test_unsupported_injury_fails_safely():
+@pytest.mark.parametrize("area", ["wrist", "elbow", "ankle", "hip", "neck", "back", "hoverboard"])
+def test_unsupported_injury_fails_safely(area):
     with pytest.raises(UnsupportedInjury):
-        make_injury("knee", "avoid")
+        make_injury(area, "avoid")
+
+
+@pytest.mark.parametrize("words, area", [
+    ("lower back", "lower_back"), ("Lower Back", "lower_back"), ("lower-back", "lower_back"), ("lower_back", "lower_back"),
+    ("low back", "lower_back"), ("lumbar", "lower_back"), ("knees", "knee"), ("Shoulder", "shoulder")])
+def test_area_words_map_to_supported_areas(words, area):
+    assert make_injury(words, "avoid").area == area
+
+
+def muscles_of(e):
+    return set(corpus.as_list(e.get("primary_muscles"))) | set(corpus.as_list(e.get("secondary_muscles")))
+
+
+def raw_allowed(muscles, tag, level, avoid_needs_tag=False):
+    """Allowed ids worked out from the raw data with the rule written out in the test."""
+    allowed = set()
+    for e in corpus.load_exercises():
+        free, tagged = not (muscles_of(e) & muscles), tag in corpus.as_list(e.get("tags"))
+        ok = (free or tagged) if level == "go_easy" else (free and (tagged or not avoid_needs_tag))
+        if ok:
+            allowed.add(e["id"])
+    return allowed
+
+
+def test_knee_and_lower_back_counts_match_the_raw_data(stored):
+    for area, muscles, tag, needs_tag, counts in [
+        ("knee", {"quadriceps"}, "knee_safe", False, (599, 524)),
+        ("lower_back", {"erector_spinae", "quadratus_lumborum"}, "lower_back_safe", True, (561, 300)),
+    ]:
+        for level, expected in zip(("go_easy", "avoid"), counts):
+            allowed = python_ids(stored, Constraints(injuries=(make_injury(area, level),)))
+            assert allowed == raw_allowed(muscles, tag, level, needs_tag) and len(allowed) == expected, (area, level)
+
+
+def test_lower_back_avoid_needs_the_tag_but_shoulder_avoid_does_not(stored):
+    row = next(i for i, m in stored.items() if m["name"] == "Bent-Over Barbell Row")
+    assert "erector_spinae" not in stored[row]["muscles"] and "lower_back_safe" not in stored[row]["tags"]
+    avoid = Constraints(injuries=(make_injury("lower back", "avoid"),))
+    assert row not in python_ids(stored, avoid)
+    assert any("not marked safe for the lower back" in r for r in avoid.explain(stored[row]))
+    assert len(python_ids(stored, Constraints(injuries=(make_injury("shoulder", "avoid"),)))) == 430  # unchanged
 
 
 def test_shoulder_counts_match_documented_numbers(stored):
@@ -63,6 +105,11 @@ def test_chroma_matches_python_mirror(collection, stored):
         Constraints(difficulties=("beginner", "intermediate")),
         Constraints(injuries=(make_injury("shoulder", "go_easy"),)),
         Constraints(injuries=(make_injury("shoulder", "avoid"),)),
+        Constraints(injuries=(make_injury("knee", "go_easy"),)),
+        Constraints(injuries=(make_injury("knee", "avoid"),)),
+        Constraints(injuries=(make_injury("lower back", "go_easy"),)),
+        Constraints(injuries=(make_injury("lower back", "avoid"),)),
+        Constraints(injuries=(make_injury("knee", "avoid"), make_injury("lower back", "avoid"), make_injury("shoulder", "go_easy"))),
         make_constraints(
             equipment=["dumbbell"],
             body_area="upper",

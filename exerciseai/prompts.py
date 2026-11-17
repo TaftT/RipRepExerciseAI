@@ -102,7 +102,7 @@ REFUSALS = {
 
 SAFE_FAILURES = {
     "understand": "I couldn't understand that request well enough to plan safely. Please rephrase it.",
-    "unsupported_injury": "I can't yet filter exercises for a {area} injury, so I won't guess. I can plan a workout for a shoulder injury, or you can tell me you have no restrictions.",
+    "unsupported_injury": "I can't yet filter exercises safely for a {area} injury, so I won't guess. I can plan around a shoulder, knee, or lower back injury, or you can tell me you have no restrictions.",
     "tool_limit": "I used all my search steps without finishing a plan that passes every safety check, so I'm not giving you an unchecked workout. Please try again or simplify the request.",
     "validation_failed": "I couldn't build a workout that passes every safety check for this request, so I'm not giving you an unchecked plan. Try a different time, body area, or equipment.",
     "llm_error": "The language model service is unavailable right now. Please try again in a moment.",

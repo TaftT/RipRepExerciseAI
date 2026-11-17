@@ -376,3 +376,18 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: found the gap, read the 35 entries, wrote the rule, refresh command, and tests.
 - Me: asked for the text-based rule and for the two-model comparison; the list of 6 still needs the author's review.
+
+---
+
+## Step 10g (Assignment 2, change 5): knee and lower back injury areas
+**What we did:** Before adding areas, tested candidate muscle rules against the data. RepDB has safe tags only for the shoulder, knee, and lower back (`shoulder_safe` 312, `knee_safe` 363, `lower_back_safe` 330 exercises). Knee by the `quadriceps` muscle was tight (2 exercises with squat or lunge names pass avoid: a calf raise on a hack squat machine and a stretch). Lower back by the erector spinae alone leaked (bent-over rows pass, because RepDB does not list that muscle for them), so lower back "avoid" also requires the `lower_back_safe` tag. Wrist (forearm muscles: 626 allowed, still passing push-ups, planks, burpees, curls), ankle (calf and shin: still passing squats, lunges, burpees), elbow, hip, and neck had no tag and a muscle list that misses weight-bearing and impact, so they are not supported and fail safely. This replaces my earlier idea of a muscle-only avoid level for areas without a tag, which the data showed to be unsafe.
+
+**How it works:** `filters.INJURY_AREAS` is now a table of tag, muscles, and `avoid_needs_tag` per area; `where()` and `explain()` use it, and area words map through aliases ("lower back", "low back", "lumbar" become `lower_back`; "knees" becomes `knee`; "back" alone stays unsupported). Notes show area names with spaces. The safe-failure message now lists shoulder, knee, and lower back. The evaluation's `check_injury` states the three rules again on its own (not imported from filters), so a wrong rule or a wrong Chroma-versus-Python mirror shows up. New synthetic profile `jordan` (wrist injury). Eval cases: E15 now uses `jordan` (wrist, from the profile) and E15b adds a wrist injury from the message; new E16a (knee go easy), E16b (knee avoid, riley's profile), E17a (lower back go easy), E17b (lower back avoid, upper body).
+
+**How it was tested (real results):** New tests compute the allowed sets from the raw data with the rule written out in the test: knee 599 and 524, lower back 561 and 300, shoulder unchanged at 546 and 430; the Chroma query equals the Python mirror for all new cases and a three-injury combination; unsupported areas (wrist, elbow, ankle, hip, neck, back, an unknown word) raise; aliases map correctly; a bent-over row is excluded at lower back avoid with the reason "is not marked safe for the lower back". 138 tests pass. Real runs on Golem (3 reps each, `eval/results/20261116-192348-a2-step5-injuries.md`): E3a, E3b (shoulder regression), E15, E15b, E16a, E16b, E17a, E17b all passed all runs (24 of 24). One lower-back-avoid answer was read by eye: five upper body exercises (knee push-ups, dumbbell floor press, front raise, curl, kickback), plausible.
+
+**Limits to state honestly:** The rules are heuristics from RepDB's labels and are not medical advice. The lower back "avoid" still allows some rows and squats that RepDB itself tags lower-back-safe (for example the dumbbell tricep kickback, a bent-over movement). The check restates the same three rules, so it catches wiring and mirror errors but not a rule that is wrong in the first place. Temperature 0 means repetitions mostly repeat, so 3 reps are mainly replicates.
+
+**AI vs. my contribution:**
+- AI: tested the candidate rules against the data, wrote the table, tests, cases, and docs.
+- Me: approved supporting only knee and lower back, and replacing E15's knee profile with a wrist case.

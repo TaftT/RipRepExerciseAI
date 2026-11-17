@@ -111,22 +111,30 @@ def check_body_area(run: RunData, area: str, min_share: float) -> Result:
     return share >= min_share, f"{share:.0%} of {len(ids)} main exercises are {area} body, need {min_share:.0%}"
 
 
+# Restated here on purpose (not imported from filters.py), so a wrong rule or a wrong mirror is caught.
+INJURY_RULES = {
+    "shoulder": (DELTOIDS, "shoulder_safe", False),
+    "knee": ({"quadriceps"}, "knee_safe", False),
+    "lower_back": ({"erector_spinae", "quadratus_lumborum"}, "lower_back_safe", True),
+}
+
+
 def check_injury(run: RunData, area: str, level: str) -> Result:
-    if area != "shoulder":
-        raise ValueError("only the shoulder is defined")
+    muscles, tag, avoid_needs_tag = INJURY_RULES[area]
     bad = []
     for i in moves_of(run.document):
         ex = exercise(i["id"])
-        uses = bool(DELTOIDS & set(ex.get("primary_muscles", []) + ex.get("secondary_muscles", [])))
-        if uses and not (level == "go_easy" and "shoulder_safe" in ex.get("tags", [])):
+        uses = bool(muscles & set(ex.get("primary_muscles", []) + ex.get("secondary_muscles", [])))
+        tagged = tag in ex.get("tags", [])
+        if (uses and not (level == "go_easy" and tagged)) or (level == "avoid" and avoid_needs_tag and not tagged):
             bad.append(i["id"])
-    return not bad, f"loads the {area} at level {level}: {sorted(set(bad))}" if bad else "ok"
+    return not bad, f"breaks the {area} rule at level {level}: {sorted(set(bad))}" if bad else "ok"
 
 
 def check_states_injury_level(run: RunData, area: str, level: str) -> Result:
     words = {"go_easy": "go easy", "avoid": "avoid"}[level]
     text = " ".join((run.document.get("workouts") or [{}])[0].get("paragraphs", []))
-    wanted = f"Treating your {area} as: {words}."
+    wanted = f"Treating your {area.replace('_', ' ')} as: {words}."
     return wanted in text, f"expected {wanted!r} in the paragraphs"
 
 

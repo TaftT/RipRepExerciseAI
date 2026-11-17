@@ -27,13 +27,31 @@ EQUIPMENT_SYNONYMS = {
     "no_equipment": (),
 }
 
-# Only the shoulder is defined for the proof of concept. Other areas need their
-# own muscle list, so they fail safely instead of being guessed.
+# Areas we can filter safely. Each needs RepDB's positive safe tag and a muscle list that really captures the
+# loading. "avoid" excludes every exercise that lists one of the muscles; for the lower back the muscle list alone
+# misses exercises (bent-over rows do not list the erector spinae), so "avoid" also requires the safe tag.
+# Wrist, elbow, ankle, hip, and neck are NOT defined: RepDB has no safe tag for them and muscle lists do not
+# capture weight-bearing or impact (a "wrist avoid" by forearm muscles would still allow push-ups and planks),
+# so those fail safely instead of being guessed. See docs/SOURCES.md.
 INJURY_AREAS = {
     "shoulder": {
         "tag": "shoulder_safe",
         "muscles": ("anterior_deltoid", "lateral_deltoid", "posterior_deltoid"),
+        "avoid_needs_tag": False,
     },
+    "knee": {
+        "tag": "knee_safe",
+        "muscles": ("quadriceps",),
+        "avoid_needs_tag": False,
+    },
+    "lower_back": {
+        "tag": "lower_back_safe",
+        "muscles": ("erector_spinae", "quadratus_lumborum"),
+        "avoid_needs_tag": True,
+    },
+}
+AREA_ALIASES = {
+    "lower back": "lower_back", "low back": "lower_back", "lumbar": "lower_back", "lumbar spine": "lower_back",
 }
 INJURY_LEVELS = ("go_easy", "avoid")
 
@@ -60,7 +78,12 @@ class Injury:
 
 
 def normalize_area(area: str) -> str:
-    return area.strip().lower().removesuffix("s")
+    key = area.strip().lower().replace("_", " ").replace("-", " ").removesuffix("s")
+    return AREA_ALIASES.get(key, key.replace(" ", "_"))
+
+
+def area_name(area: str) -> str:
+    return area.replace("_", " ")
 
 
 def make_injury(area: str, level: str) -> Injury:
@@ -117,6 +140,8 @@ class Constraints:
             area = INJURY_AREAS[injury.area]
             if injury.level == "avoid":
                 conditions.append(_muscle_free(area))
+                if area["avoid_needs_tag"]:
+                    conditions.append({"tags": {"$contains": area["tag"]}})
             else:
                 conditions.append(_any_of([{"tags": {"$contains": area["tag"]}}, _muscle_free(area)]))
         return _all_of(conditions) if conditions else None
@@ -136,8 +161,11 @@ class Constraints:
             area = INJURY_AREAS[injury.area]
             uses_area = any(m in meta["muscles"] for m in area["muscles"])
             tagged = area["tag"] in meta["tags"]
+            level = injury.level.replace("_", " ")
             if uses_area and not (injury.level == "go_easy" and tagged):
-                reasons.append(f"loads the {injury.area} (injury level: {injury.level.replace('_', ' ')})")
+                reasons.append(f"loads the {area_name(injury.area)} (injury level: {level})")
+            elif injury.level == "avoid" and area["avoid_needs_tag"] and not tagged:
+                reasons.append(f"is not marked safe for the {area_name(injury.area)} (injury level: {level})")
         return reasons
 
     def allows(self, meta: dict) -> bool:

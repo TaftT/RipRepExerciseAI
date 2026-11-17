@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .filters import Constraints, Injury, equipment_values, make_constraints, make_injury, normalize_area
+from .filters import Constraints, Injury, area_name, equipment_values, make_constraints, make_injury, normalize_area
 from .profile import Profile
 from .understand import Understanding
 
@@ -29,12 +29,12 @@ def build_constraints(profile: Profile, understood: Understanding, known_equipme
         area = normalize_area(mention.area)
         if mention.level == "none":
             if levels.pop(area, None):
-                notes.append(f"Your message says your {area} is fine, so no {area} restriction is applied.")
+                notes.append(f"Your message says your {area_name(area)} is fine, so no {area_name(area)} restriction is applied.")
         else:
             levels[area] = mention.level
     injuries: list[Injury] = [make_injury(area, level) for area, level in levels.items()]
     for injury in injuries:
-        notes.append(f"Treating your {injury.area} as: {LEVEL_WORDS[injury.level]}.")
+        notes.append(f"Treating your {area_name(injury.area)} as: {LEVEL_WORDS[injury.level]}.")
 
     equipment = understood.equipment if understood.equipment is not None else profile.equipment
     constraints, unknown = make_constraints(

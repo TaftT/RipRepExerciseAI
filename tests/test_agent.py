@@ -85,8 +85,9 @@ def test_message_too_long_is_rejected(tmp_path):
 
 
 def test_unsupported_injury_fails_safely_and_names_the_area(tmp_path):
-    result = run(tmp_path, understand_fn=understood(injuries=[{"area": "knee", "level": "avoid"}]), plan_fn=never)
-    assert result.outcome == "safe_failure:unsupported_injury" and "knee" in result.answer
+    result = run(tmp_path, understand_fn=understood(injuries=[{"area": "wrist", "level": "avoid"}]), plan_fn=never)
+    assert result.outcome == "safe_failure:unsupported_injury" and "wrist" in result.answer
+    assert "shoulder, knee, or lower back" in result.answer
 
 
 def test_happy_path_uses_tools_and_code_renders_the_numbers(tmp_path):

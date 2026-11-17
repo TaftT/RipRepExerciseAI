@@ -90,7 +90,7 @@ def test_message_overrides_profile_injuries():
 
 def test_unsupported_injury_in_message_fails_safely():
     with pytest.raises(UnsupportedInjury):
-        build_constraints(profile(), Understanding(intent="workout", injuries=[{"area": "knee", "level": "avoid"}]), known())
+        build_constraints(profile(), Understanding(intent="workout", injuries=[{"area": "wrist", "level": "avoid"}]), known())
 
 
 def test_message_equipment_replaces_profile_equipment():

@@ -1,0 +1,3 @@
+{"user_id": "jordan", "age": 29, "weight_kg": 68, "experience": "beginner",
+ "equipment": ["dumbbells"], "injuries": [{"area": "wrist", "level": "avoid"}], "goals": ["general fitness"],
+ "test_results": {}}
