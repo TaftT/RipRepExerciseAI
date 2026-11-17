@@ -39,7 +39,7 @@ def chat(messages: list[dict], purpose: str = "", max_tokens: int = 500, tempera
     started = time.monotonic()
     for attempt in range(RETRIES + 1):
         try:
-            with urlopen(request, timeout=120) as response:
+            with urlopen(request, timeout=60) as response:
                 result = json.load(response)
             break
         except HTTPError as error:  # 429 and 503 are temporary ("high demand"); anything else is a real error

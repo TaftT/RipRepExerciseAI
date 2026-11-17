@@ -40,7 +40,7 @@ class GeminiChatOpenAI(ChatOpenAI):
         return payload
 
 
-def make_chat_model(max_tokens: int = 3000) -> ChatOpenAI:
+def make_chat_model(max_tokens: int = 3000, timeout: float = 60) -> ChatOpenAI:
     model_class = GeminiChatOpenAI if config.PROVIDER == "gemini" else ChatOpenAI
     return model_class(
         model=config.LLM_MODEL,
@@ -48,6 +48,6 @@ def make_chat_model(max_tokens: int = 3000) -> ChatOpenAI:
         api_key=config.LLM_API_KEY,
         temperature=0,
         max_tokens=max_tokens,
-        timeout=120,
-        max_retries=6 if config.PROVIDER == "gemini" else 2,  # the free tier answers 429/503 under load
+        timeout=timeout,
+        max_retries=3 if config.PROVIDER == "gemini" else 2,  # the free tier answers 429/503 under load
     )

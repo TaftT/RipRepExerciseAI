@@ -205,3 +205,41 @@ def test_duration_request_is_enforced(tmp_path):
                  plan_fn=scripted(final(UPPER_ONLY), final(UPPER_ONLY), final(UPPER_ONLY)))
     assert result.outcome == "safe_failure:validation_failed"
     assert any("between 18.0 and 20" in err for e in trace_of(result)["events"] if e["node"] == "validate" for err in e["errors"])
+
+
+def test_time_limit_stops_the_run_before_calling_the_planner(tmp_path, monkeypatch):
+    from exerciseai import agent
+
+    monkeypatch.setattr(agent, "MAX_RUN_SECONDS", 0)
+    result = run(tmp_path, understand_fn=understood(), plan_fn=never)
+    assert result.outcome == "safe_failure:time_limit" and "time limit" in result.answer
+
+
+def test_a_slow_planner_ends_in_the_time_limit_not_a_hang(tmp_path, monkeypatch):
+    import time
+
+    from exerciseai import agent
+
+    monkeypatch.setattr(agent, "MAX_RUN_SECONDS", 0.3)
+    calls = []
+
+    def slow(messages, tools):
+        calls.append(1)
+        time.sleep(0.2)
+        return reply(calls=[("search_exercises", {"query": "x"})])
+
+    result = run(tmp_path, understand_fn=understood(), plan_fn=slow)
+    assert result.outcome == "safe_failure:time_limit" and 1 <= len(calls) < 8
+
+
+def test_events_are_reported_as_they_happen_and_a_broken_listener_cannot_break_a_run(tmp_path):
+    seen = []
+    result = run(tmp_path, understand_fn=understood(body_area="full"), plan_fn=scripted(final(GOOD)),
+                 on_event=lambda event: seen.append(event["node"]))
+    assert result.outcome == "answered" and seen[:2] == ["understand", "constraints"] and "validate" in seen
+
+    def broken(event):
+        raise RuntimeError("listener bug")
+
+    again = run(tmp_path, understand_fn=understood(body_area="full"), plan_fn=scripted(final(GOOD)), on_event=broken)
+    assert again.outcome == "answered"

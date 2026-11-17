@@ -34,6 +34,8 @@ MAX_CALLS_PER_ROUND = 8
 MAX_RETRIES = 2
 MAX_EMPTY_REPLIES = 2  # an empty model reply is a transport glitch, not a failed plan, so it has its own budget
 MAX_RUN_TOKENS = 60_000
+MAX_RUN_SECONDS = 180  # wall-clock limit: a slow or rate-limited model service must not leave the user waiting
+MAX_CALL_SECONDS = 60
 MAX_MESSAGE_CHARS = 1000
 TRACE_DIR = Path(__file__).resolve().parent.parent / "traces"
 
@@ -91,9 +93,19 @@ class RunContext:
     events: list[dict] = field(default_factory=list)
     usage: list[dict] = field(default_factory=list)
     started: float = field(default_factory=time.monotonic)
+    on_event: Callable[[dict], None] | None = None  # called with each event as it happens (live progress)
 
     def log(self, node: str, **data: Any) -> None:
-        self.events.append({"node": node, "t": round(time.monotonic() - self.started, 2), **data})
+        event = {"node": node, "t": round(time.monotonic() - self.started, 2), **data}
+        self.events.append(event)
+        if self.on_event:
+            try:
+                self.on_event(event)
+            except Exception:  # progress output must never break a run
+                pass
+
+    def seconds_left(self) -> float:
+        return MAX_RUN_SECONDS - (time.monotonic() - self.started)
 
     def add_usage(self, purpose: str, prompt: int, completion: int, seconds: float) -> None:
         self.usage.append({"purpose": purpose, "prompt_tokens": prompt, "completion_tokens": completion, "seconds": round(seconds, 2)})
@@ -103,8 +115,8 @@ class RunContext:
         return sum(u["prompt_tokens"] + u["completion_tokens"] for u in self.usage)
 
 
-def default_plan_fn(messages: list, tools: list) -> AIMessage:
-    model = make_chat_model(max_tokens=3000).bind_tools(tools)
+def default_plan_fn(messages: list, tools: list, timeout: float = MAX_CALL_SECONDS) -> AIMessage:
+    model = make_chat_model(max_tokens=3000, timeout=timeout).bind_tools(tools)
     return model.invoke(messages)
 
 
@@ -171,7 +183,10 @@ def render_answer(final: FinalPlan, check: plan_check.CheckResult, ctx: RunConte
 
 
 def build_graph(ctx: RunContext):
-    plan_fn = ctx.plan_fn or default_plan_fn
+    def plan_fn(messages: list, tools: list) -> AIMessage:
+        if ctx.plan_fn:
+            return ctx.plan_fn(messages, tools)
+        return default_plan_fn(messages, tools, timeout=max(10.0, min(MAX_CALL_SECONDS, ctx.seconds_left())))
 
     def understand_node(state: AgentState) -> dict:
         if not ctx.profile.in_age_range():
@@ -219,6 +234,9 @@ def build_graph(ctx: RunContext):
         if ctx.total_tokens >= MAX_RUN_TOKENS:
             ctx.log("plan", error="token budget used up")
             return {"route": "safefail", "reason": "token_limit"}
+        if ctx.seconds_left() <= 0:
+            ctx.log("plan", error=f"time limit of {MAX_RUN_SECONDS} s used up")
+            return {"route": "safefail", "reason": "time_limit"}
         started = time.monotonic()
         try:
             reply = plan_fn(state["messages"], ctx.tools)
@@ -378,6 +396,7 @@ def run_agent(
     understand_fn: Callable | None = None,
     plan_fn: Callable | None = None,
     trace_dir: Path = TRACE_DIR,
+    on_event: Callable[[dict], None] | None = None,
 ) -> AgentResult:
     profile = load_profile(user_id)
     ctx = RunContext(
@@ -385,6 +404,7 @@ def run_agent(
         user_message=message,
         known_equipment={corpus.equipment(e) for e in corpus.load_exercises()},
         plan_fn=plan_fn,
+        on_event=on_event,
     )
     if understand_fn:
         ctx.understand_fn = understand_fn

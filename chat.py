@@ -23,7 +23,11 @@ def main() -> None:
     from exerciseai import config
     from exerciseai.agent import run_agent
 
-    result = run_agent(args.user, " ".join(args.message))
+    def progress(event: dict) -> None:  # live status on stderr, so --json output stays clean
+        detail = event.get("tool_calls") or event.get("name") or event.get("error") or ""
+        print(f"  [{event['t']:5.1f}s] {event['node']} {detail}"[:120], file=sys.stderr, flush=True)
+
+    result = run_agent(args.user, " ".join(args.message), on_event=progress)
     if args.json:
         print(json.dumps(result.to_json(), ensure_ascii=False, indent=2))
         return

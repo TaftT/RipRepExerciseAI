@@ -391,3 +391,16 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: tested the candidate rules against the data, wrote the table, tests, cases, and docs.
 - Me: approved supporting only knee and lower back, and replacing E15's knee profile with a wrist case.
+
+---
+
+## Step 10h (Assignment 2, reliability): time limit and live progress
+**What we did:** The author ran `chat.py --provider gemini --user riley "give me a 15 minute lower body workout"` and it appeared stuck. I could not reproduce it (the same command finished in 18 s, and the author's other recent riley runs finished normally); a run that hangs never writes its trace, so there was no recorded evidence. The code showed three ways to wait silently: each model call could wait up to 120 s per attempt, Gemini retried 429 and 503 errors up to 6 times, and `chat.py` printed nothing until the end. Also, the agent limited tool rounds and tokens but not total time, which weakens the "every run ends within its limits" criterion.
+
+**How it works:** A wall-clock limit of 180 s per run (`MAX_RUN_SECONDS`) is checked before each planner call and ends in a new safe failure, `time_limit`, with a message that the service may be busy. Each planner call's own timeout is the time left, between 10 and 60 s; Gemini retries 3 times (was 6); the understand and embedding calls time out at 60 s (was 120). `run_agent` takes an optional `on_event` callback that receives each trace event as it happens (a broken callback cannot break a run), and `chat.py` prints a one-line status for each step to stderr, so `--json` output stays clean.
+
+**How it was tested (real results):** 3 new tests (the limit stops a run before the planner is called; a planner that sleeps ends in `time_limit` after fewer than 8 calls; events arrive in order and a listener that raises does not break the run); one existing test updated for the new retry count; 141 tests pass. Real run of the author's command: answered in 15 s with live status lines (understand, constraints, then each plan and tool step, validate), 27,607 tokens. This shows the progress output and that the normal path is unchanged; it does not prove the cause of the author's stall, which is unknown and most likely free-tier rate limiting or a slow model response.
+
+**AI vs. my contribution:**
+- AI: investigated, wrote the limit, timeouts, progress output, and tests.
+- Me: reported the stall.

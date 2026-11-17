@@ -53,6 +53,6 @@ def test_golem_uses_the_plain_client(monkeypatch):
     assert type(make_chat_model()).__name__ == "ChatOpenAI"
     monkeypatch.setattr(config, "PROVIDER", "gemini")
     assert isinstance(chat_model.make_chat_model(), GeminiChatOpenAI)
-    assert chat_model.make_chat_model().max_retries == 6 and make_chat_model.__defaults__ == (3000,)
+    assert chat_model.make_chat_model().max_retries == 3 and make_chat_model.__defaults__ == (3000, 60)
     monkeypatch.setattr(config, "PROVIDER", "golem")
     assert chat_model.make_chat_model().max_retries == 2

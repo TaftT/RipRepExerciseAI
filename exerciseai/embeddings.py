@@ -22,7 +22,7 @@ def embed(inputs: list[str]) -> tuple[list[list[float]], int]:
         },
         method="POST",
     )
-    with urlopen(request, timeout=120) as response:
+    with urlopen(request, timeout=60) as response:
         result = json.load(response)
     rows = sorted(result["data"], key=lambda row: row["index"])
     vectors = [row["embedding"] for row in rows]
