@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MERMAID = "https://cdn.jsdelivr.net/npm/mermaid@11.4.0/dist/mermaid.esm.min.mjs"
 DIAGRAMS = [
-    ("workflow", "Agent workflow: understand, constraints, plan with tools, validate, then respond, refuse, or fail safely"),
+    ("workflow", "Agent workflow: understand, then record feedback, refuse, or build constraints; plan with tools, validate, then respond or fail safely"),
     ("components", "Components and trust boundaries: user input and model output are untrusted; local data stays out of Git"),
     ("ingestion", "Ingestion pipeline: pinned download, one text per exercise, embeddings, local vector store"),
 ]

@@ -140,3 +140,25 @@ Cross-cutting criteria on every workout case (E1-E4, E6, E8, E9):
 - Deciding when a user's words mean "avoid" is a judgment call. The model could misread them, or drift toward medical judgment. Code applies the rule; the model only labels the level, and the chosen level is shown to the user and saved in the trace.
 - The gemma model may ignore the tool or fabricate exercise IDs; the validator is meant to catch this.
 - The model may guess which muscles an exercise works instead of using the retrieved data, so injury filtering uses the dataset's muscle and tag fields, not the model's judgment.
+
+## 13. Revisions after Assignment 2 (drafted by the AI assistant; the author should review and edit)
+The sections above are the Assignment 1 scope and are unchanged. Evidence from the baseline and from this iteration changed the following.
+
+**Built in Assignment 2 (see `LOG.md` steps 10a to 10j):**
+- **Equipment:** the agent separates what the user owns from what they ask for; a request for equipment the user does not own is dropped and said so (baseline E6 and E13b failed 0 of 3).
+- **Bench rule:** exercises that need a bench are excluded unless the user has one. RepDB tags 83 exercises, and 29 more are done on a bench per their own text (baseline: 9 of 9 answers in E1, E2, E6 contained one).
+- **Injury areas:** shoulder, knee, and lower back, each with go easy and avoid. Wrist, elbow, ankle, hip, and neck are **out of scope** and fail safely, because RepDB has no safe tag for them and its muscle lists do not capture weight-bearing or impact (documented with numbers in `SOURCES.md`). This narrows the "more injury areas" idea to the three the data supports.
+- **Reported abilities and feedback (E11):** a user can say what they can do or that a prescription was too easy or too hard; it is remembered per user and enforced as a range per exercise. The planned "heavier load, slower tempo" progression levers remain a Nov 30 item.
+- **Reliability:** time-window fitting is guided by code (duration help and verified edits), empty planner replies are re-asked, values with no effect are not rejected, a planner that only searches is reminded of its budget, and every run has a 180 s limit with live progress.
+- **Second model provider:** the chat model can be Gemma on Golem or Gemini (`--provider`); embeddings stay on Golem. Results are labeled by model and are not comparable across models.
+
+**Moved to Assignment 3 (Nov 30), in this order if time is short, cutting from the bottom:**
+0. Close the validation gap the Gemini run exposed: check that an exercise the user explicitly asks for ("includes push-ups") is in the plan, or say why it is not.
+1. Workout history and memory management (repeat moves within a week, summarize or trim conversation context), and the `get_current_datetime` sensor.
+2. Goal presets (for example marathon, superhero look, movie-actor style) as data that adjusts muscle emphasis and prescription defaults; presets without a reliable source are labeled as style presets with stated assumptions, not as evidence-based plans.
+3. Security: a REST server around `run_agent` that returns only the agent's outputs (a workout, an answer, or a feedback receipt), never raw dataset records; authentication, rate limits, input limits, and prompt-injection tests.
+4. MongoDB Atlas vector store behind the existing store interface (the exercise data stays private to the cluster, per the RepDB license), with the same retrieval tests run against Chroma and Mongo.
+5. The evaluation extras: a no-retrieval baseline, adversarial cases, hand-labeled retrieval metrics (precision, recall, MRR, NDCG), the author's own rewrite of the planner and understand prompts, and the `exercise_question` answer step.
+6. Optional: deployment to Firebase or Cloud Run, only if the model gateway is reachable from there; otherwise documented as a limitation.
+
+**Risks that changed:** The model provider is now a risk of its own (rate limits, "high demand" errors, and a required handling of Gemini 3 thought signatures); the time limit and retries address it. The enforced ability ranges and the numbers behind them are untested guesses. The checks restate the same rules as the filters, so they catch wiring errors but not a wrong rule.
