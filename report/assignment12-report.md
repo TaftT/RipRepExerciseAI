@@ -4,7 +4,7 @@
 
 ## 1. Repository
 
-Repository: <https://github.com/TaftT/exerciseAI>. Evaluated code: commit `6d5f9d1` (main run, section 5) and `e6175ae` (second Gemini run, which adds the rate-limit handling from section 6). Section 6b describes later changes and a smaller re-run; its code is commit `a602fbd`, and the fix for E4 is `2363e86`. The README covers setup and evaluation, `LOG.md` records each step, and `docs/ARCHITECTURE.md` and `docs/SCOPE.md` hold the architecture and scope.
+Repository: <https://github.com/TaftT/exerciseAI>. Evaluated code: commit `6d5f9d1` (main run, section 5) and `e6175ae` (second Gemini run, which adds the rate-limit handling from section 6). The README covers setup and evaluation, `LOG.md` records each step, and `docs/ARCHITECTURE.md` and `docs/SCOPE.md` hold the architecture and scope.
 
 ## 2. Summary of Assignment 11 and what guided this iteration
 
@@ -33,7 +33,7 @@ Each change came from the evidence above and was measured on the cases it target
 
 ![Flowchart of the agent workflow. A user message and profile go to understand. Out-of-scope requests, exercise questions (the answer step is planned), and ages outside 18 to 64 go to refuse. Messages that only report what the user can do go to record feedback. Workout requests go to build constraints, then plan. Plan and tools loop until a plan is drafted, then validate checks it. A pass goes to respond; a failure sends errors back to plan until the retries, tool rounds, tokens, or time are used up, then goes to safe failure. Every path ends by saving a trace. A dashed box lists features planned for Assignment 13.](figures/workflow.svg "Figure 1. The updated agent workflow. New since Assignment 11: the feedback route, ability ranges and the bench and injury rules in the constraints, duration help from the tools, and time as a stop limit. The dashed box is planned for Assignment 13.")
 
-Trust boundaries are unchanged (user text and model output are untrusted; data and per-user state stay local), except that the Gemini API is a third party, so only synthetic data goes to it. Every run ends within code-enforced limits (the values below are for workouts up to 20 minutes; longer ones get more, see section 6b): 8 tool rounds, 8 calls per round, 2 validation retries, 60,000 tokens, 180 seconds, 1,000 characters per message (table in `docs/ARCHITECTURE.md`).
+Trust boundaries are unchanged (user text and model output are untrusted; data and per-user state stay local), except that the Gemini API is a third party, so only synthetic data goes to it. Every run ends within code-enforced limits: 8 tool rounds, 8 calls per round, 2 validation retries, 60,000 tokens, 180 seconds, 1,000 characters per message (table in `docs/ARCHITECTURE.md`).
 
 ## 5. Evaluation
 
@@ -82,18 +82,6 @@ Fixes: calls are spaced 4.5 seconds apart, a 429 honors the server's wait, timeo
 - The ability numbers and the lower-back rule are untested guesses; the lower-back "avoid" still allows rows that RepDB tags lower-back-safe.
 - Gemini ran once per case, so it is not a quality ranking against Gemma. It passed 29 of 30 and Gemma's first repetition 30 of 30. Its one miss, E11b, left out the push-ups the user asked for. The agent's validator passed that plan, because **nothing in it checks that an explicitly requested exercise is included**; only the independent check caught it. This is the first item on the November 30 plan. Gemini used fewer tokens per run (about 20,700 against 24,500) but was slower (median 43 s against 15 s), mostly from the 4.5 second spacing.
 - Several earlier gains were measured on single cases (for example E16c), and E1 and E4 rose from about 21,000 to 27,000 tokens in one stretch for a reason I did not trace.
-
-## 6b. Late changes after the evaluated run (November 16 to 18)
-
-These came from manual use of the agent after the evaluation in section 5, so they are **not** part of those 90 runs. Each was found in a real trace.
-
-- **Wider time window and fewer wasted rounds.** A plan of 8.98 minutes for a 9 minute request failed validation, and one push-up request used 9 tool calls. The window is now 85 to 100% of the request with a 95% target, a failed validation grants up to 3 extra rounds, the planner is told to use `check_plan` instead of `estimate_duration`, and an identical repeated tool call is answered with a reminder instead of being run again.
-- **Maximum of 60 minutes.** A longer request is refused with an explanation (`duration_too_long`). Before this, a 60 minute request stopped at the tool limit and then at the token limit: the plan grew by only about 2 exercises per round. The tools now say how many exercises to add or drop when no single edit fits (`change_exercise_count`), and the round and token limits grow with the request (8 rounds and 60,000 tokens up to 20 minutes; 12 rounds and 120,000 tokens at 60).
-- **Order of sets.** All sets of a move used to follow each other. Moves in a row with the same number of sets (2 or more) are now arranged as a circuit (a superset for two moves) by default, or in the order the user asks for. Code does this after validation, so total time does not change.
-- **Feedback in sets.** "I only did 2 sets" or "20 out of the 30" is converted to reps per set using the last plan given to that user, which is stored per user in the gitignored `state/feedback/`.
-- **Planner prompt.** Warm-up and cool-down use one set, no repeated moves, and no bodyweight and dumbbell version of the same movement.
-
-**Re-run on Golem (Gemma, 1 repetition of 34 cases, commit `a602fbd` with a few uncommitted documentation edits).** 32 of 34 runs passed every check. New cases E18a (45 minutes) and E18b (60 minutes) passed with 85,888 and 79,584 tokens, and E18c and E18d (90 minutes, two hours) were refused as expected. Two misses: **E4** (20 minutes) ended in `safe_failure:tool_limit` after 8 rounds and 62,361 tokens, which passed 3 of 3 in section 5; **E11e** made 13.30 minutes against an evaluation window of 13.5 to 15 (the evaluation window is the old 90% and is independent of the validator's new 85%, so the checks now disagree by design; I have not changed the case). Cause of E4, from its trace: at round 4 the plan was valid (17.9 minutes, `check_plan` returned ok), but the planner kept adding and removing exercises until it ran out of rounds. Fix: a passing `check_plan` now tells the planner to reply with that plan. E4 re-run 3 times: all 3 answered (37,092 to 37,095 tokens, was a safe failure at 62,361), but all 3 still fail the evaluation's `duration_window` at 17.90 minutes against its old 18.0 lower bound, the same disagreement as E11e. So E4 now fails because of my looser window, not because of the planner; I have not changed the case. One repetition cannot separate a regression from noise. The evaluation's round check now allows the scaled limit for long cases. The 60 minute runs use about 80,000 tokens, more than any run in section 5.
 
 ## 7. Revised scope and plan for November 30
 
