@@ -105,6 +105,13 @@ def test_check_plan_passes_a_good_full_body_plan():
     plan = [plan_item("push-up"), plan_item("bodyweight-squat"), plan_item("plank", level="default", reps=None, seconds=30, tempo_s=None)]
     result = call(tool_map(profile, resolved)["check_plan"], items=plan)
     assert result["ok"], result["errors"]
+    assert "final answer" in result["next"]
+
+
+def test_check_plan_only_says_to_finish_when_the_plan_passed():
+    profile, resolved = resolve(duration_minutes=None)
+    result = call(tool_map(profile, resolved)["check_plan"], items=[plan_item("push-up")])
+    assert not result["ok"] and "next" not in result
 
 
 def test_check_plan_catches_each_rule():

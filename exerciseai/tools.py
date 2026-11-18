@@ -187,6 +187,8 @@ def make_tools(resolved: Resolved, profile: Profile) -> list[StructuredTool]:
         }
         if result.duration_help:
             answer["duration_help"] = result.duration_help
+        if result.ok:
+            answer["next"] = "This plan passed every check. Reply now with exactly this plan as your final answer; do not change it or call more tools."
         return _json(answer)
 
     return [

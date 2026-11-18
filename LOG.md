@@ -469,3 +469,5 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: wrote the code, tests, and the report section from the traces and eval results.
 - Me: reported each failing trace, asked for the looser window, the 60 minute cap, set ordering and set-based feedback, and chose the options (user asks and code defaults; per-set average; save the last plan).
+
+**Follow-up (E4):** The trace showed a valid plan at round 4 that the planner kept editing until the tool limit. `check_plan` now adds a `next` field telling the planner to reply with a plan that passed. Tests: 232 pass. E4 x3 on Golem (`eval/results/20261118-162703-e4-finalize-hint.md`): 3 of 3 answered (was a tool-limit failure), 0 of 3 pass the eval window (17.90 min vs the old 18.0 lower bound).
