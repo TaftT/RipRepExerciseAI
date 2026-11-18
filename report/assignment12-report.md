@@ -1,4 +1,4 @@
-# exerciseAI: iteration report (Assignment 2)
+# exerciseAI: iteration report (Assignment 12)
 
 *A retrieval-augmented workout-planning agent. Iteration on the proof of concept: changes, evidence, and updated evaluation (CS6300)*
 
@@ -6,7 +6,7 @@
 
 Repository: <https://github.com/TaftT/exerciseAI>. Evaluated code: commit `6d5f9d1` (main run, section 5) and `e6175ae` (second Gemini run, which adds the rate-limit handling from section 6). Section 6b describes later changes and a smaller re-run; its code is commit `a602fbd`, and the fix for E4 is `2363e86`. The README covers setup and evaluation, `LOG.md` records each step, and `docs/ARCHITECTURE.md` and `docs/SCOPE.md` hold the architecture and scope.
 
-## 2. Summary of Assignment 1 and what guided this iteration
+## 2. Summary of Assignment 11 and what guided this iteration
 
 The proof of concept turns a synthetic profile and a request into a validated, cited workout: the model reads the request, code builds the constraints, the model plans with five tools, and code re-validates. The baseline (19 cases, 3 runs each) had the expected outcome in 47 of 57 runs and **all checks passed in only 34 of 57**. Safety held (injury handling 6 of 6, citations 29 of 29, refusals 18 of 18). Four causes explained almost every failure:
 
@@ -31,7 +31,7 @@ Each change came from the evidence above and was measured on the cases it target
 
 ## 4. Updated architecture
 
-![Flowchart of the agent workflow. A user message and profile go to understand. Out-of-scope requests, exercise questions (the answer step is planned), and ages outside 18 to 64 go to refuse. Messages that only report what the user can do go to record feedback. Workout requests go to build constraints, then plan. Plan and tools loop until a plan is drafted, then validate checks it. A pass goes to respond; a failure sends errors back to plan until the retries, tool rounds, tokens, or time are used up, then goes to safe failure. Every path ends by saving a trace. A dashed box lists features planned for Assignment 3.](figures/workflow.svg "Figure 1. The updated agent workflow. New since Assignment 1: the feedback route, ability ranges and the bench and injury rules in the constraints, duration help from the tools, and time as a stop limit. The dashed box is planned for Assignment 3.")
+![Flowchart of the agent workflow. A user message and profile go to understand. Out-of-scope requests, exercise questions (the answer step is planned), and ages outside 18 to 64 go to refuse. Messages that only report what the user can do go to record feedback. Workout requests go to build constraints, then plan. Plan and tools loop until a plan is drafted, then validate checks it. A pass goes to respond; a failure sends errors back to plan until the retries, tool rounds, tokens, or time are used up, then goes to safe failure. Every path ends by saving a trace. A dashed box lists features planned for Assignment 13.](figures/workflow.svg "Figure 1. The updated agent workflow. New since Assignment 11: the feedback route, ability ranges and the bench and injury rules in the constraints, duration help from the tools, and time as a stop limit. The dashed box is planned for Assignment 13.")
 
 Trust boundaries are unchanged (user text and model output are untrusted; data and per-user state stay local), except that the Gemini API is a third party, so only synthetic data goes to it. Every run ends within code-enforced limits (the values below are for workouts up to 20 minutes; longer ones get more, see section 6b): 8 tool rounds, 8 calls per round, 2 validation retries, 60,000 tokens, 180 seconds, 1,000 characters per message (table in `docs/ARCHITECTURE.md`).
 
@@ -78,7 +78,7 @@ Fixes: calls are spaced 4.5 seconds apart, a 429 honors the server's wait, timeo
 
 **Unresolved and limits.**
 
-- 90 of 90 is not proof. The cases are mostly cooperative (adversarial cases are Assignment 3), and **the checks restate the same rules as the filters**, so they catch wiring and stale-data errors but not a wrong rule. The bench rule and its six exceptions are my reading of the text and need review.
+- 90 of 90 is not proof. The cases are mostly cooperative (adversarial cases are Assignment 13), and **the checks restate the same rules as the filters**, so they catch wiring and stale-data errors but not a wrong rule. The bench rule and its six exceptions are my reading of the text and need review.
 - The ability numbers and the lower-back rule are untested guesses; the lower-back "avoid" still allows rows that RepDB tags lower-back-safe.
 - Gemini ran once per case, so it is not a quality ranking against Gemma. It passed 29 of 30 and Gemma's first repetition 30 of 30. Its one miss, E11b, left out the push-ups the user asked for. The agent's validator passed that plan, because **nothing in it checks that an explicitly requested exercise is included**; only the independent check caught it. This is the first item on the November 30 plan. Gemini used fewer tokens per run (about 20,700 against 24,500) but was slower (median 43 s against 15 s), mostly from the 4.5 second spacing.
 - Several earlier gains were measured on single cases (for example E16c), and E1 and E4 rose from about 21,000 to 27,000 tokens in one stretch for a reason I did not trace.
