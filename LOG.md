@@ -455,3 +455,17 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: ran and analyzed the evaluations, found the cause of the rate-limit failures, wrote the throttle, backoff, and retry code and tests, rewrote the architecture and README, and drafted the report.
 - Me: asked for the model comparison and the Gemini set-up, and reported the stalled run. The report still needs the author's review, edits, and submission.
+
+
+---
+
+## Step 10l (Assignment 2, late changes): longer workouts, set order, feedback in sets
+**What we did:** Fixes from manual use after the evaluated run. (1) Duration window widened to 85 to 100% (target 95%), 3 extra rounds after a failed validation, planner steered to `check_plan`, repeated identical tool calls answered with a reminder. (2) Hard maximum of 60 minutes (refusal `duration_too_long`). (3) `change_exercise_count` in the duration help, and round and token limits that grow with the request (`run_limits`: 12 rounds, 120,000 tokens at 60 minutes). (4) Sets are arranged as circuits or supersets (or as the user asks) in the output only. (5) Feedback such as "I only did 2 sets" or "20 out of the 30" becomes reps per set using the stored last plan. (6) Warm-up prompt fix. (7) New profile `tester`, cases E18a to d, and the evaluation round check scaled for long cases.
+
+**How it works:** see section 6b of the Assignment 2 report; code in `plan_check.py`, `agent.py`, `workout_json.py`, `feedback.py`, `understand.py`, `prompts.py`.
+
+**How it was tested (real results):** 231 unit tests pass. Live Golem run, 1 repetition of 34 cases (`eval/results/20261118-155808-a2-late-fixes-golem.md`): 32 of 34 passed. E18a and E18b (45 and 60 minutes) passed; E18c and E18d were refused as expected. E4 failed with `safe_failure:tool_limit` (it passed 3 of 3 earlier; cause not found) and E11e missed the evaluation's old 13.5 minute lower bound at 13.30. Manual traces before the final fix: 60 minute requests failed at the tool limit and then the token limit; the final fix was not rerun by hand, only through E18b.
+
+**AI vs. my contribution:**
+- AI: wrote the code, tests, and the report section from the traces and eval results.
+- Me: reported each failing trace, asked for the looser window, the 60 minute cap, set ordering and set-based feedback, and chose the options (user asks and code defaults; per-set average; save the last plan).
