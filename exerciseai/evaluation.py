@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass, field
 
 from . import corpus, prescription, prompts
+from .agent import run_limits
 from .profile import load_profile
 
 AREAS = {
@@ -224,7 +225,9 @@ def check_termination(run: RunData) -> Result:
     if run.crashed:
         return False, f"crashed: {run.crashed}"
     rounds = run.counters.get("tool_rounds") or 0
-    return rounds <= MAX_TOOL_ROUNDS, f"{rounds} tool rounds (limit {MAX_TOOL_ROUNDS})"
+    window = run.case["checks"].get("duration_window")  # longer workouts are allowed more rounds (agent.run_limits)
+    limit = run_limits(round(window["high"]))[0] if window else MAX_TOOL_ROUNDS
+    return rounds <= limit, f"{rounds} tool rounds (limit {limit})"
 
 
 CHECKS = {

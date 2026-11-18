@@ -117,7 +117,7 @@ def test_check_plan_catches_each_rule():
     assert any("main block" in e for e in check_plan([Item("push-up", "default", 2, reps=10, section="warmup")], constraints, body_area="upper").errors)
     assert any("outside" in e for e in check_plan([Item("push-up", "easier", 2, reps=10)], constraints, body_area="upper").errors)
     slow = check_plan(upper_only, constraints, duration_minutes=20, body_area="upper")
-    assert any("between 18.0 and 20" in e for e in slow.errors)  # the plan lasts 2.33 minutes (80 s of work + 60 s of rest)
+    assert any("between 17.0 and 20" in e for e in slow.errors)  # the plan lasts 2.33 minutes (80 s of work + 60 s of rest)
 
 
 def test_check_plan_duration_window_and_sensitivity():
@@ -125,7 +125,7 @@ def test_check_plan_duration_window_and_sensitivity():
     plan = [Item("push-up", "default", 3, reps=10, tempo_s=4, rest_s=60)]  # exactly 4.0 minutes
     ok = check_plan(plan, constraints, duration_minutes=4, body_area="upper")
     assert ok.ok and (ok.minutes, ok.minutes_at_3s, ok.minutes_at_5s) == (4.0, 3.5, 4.5)
-    assert not check_plan(plan, constraints, duration_minutes=5, body_area="upper").ok  # 4.0 < 4.5 (90% of 5)
+    assert not check_plan(plan, constraints, duration_minutes=5, body_area="upper").ok  # 4.0 < 4.25 (85% of 5)
     assert not check_plan(plan, constraints, duration_minutes=3, body_area="upper").ok  # 4.0 > 3
 
 
@@ -248,3 +248,58 @@ def test_item_with_neither_reps_nor_seconds_gives_an_error_not_a_crash():
         assert "error" not in result, name
         errors = result["errors"]
         assert any("exactly one of reps or seconds" in e for e in errors), name
+
+
+def _long_plan(count, sets=3, reps=10):
+    constraints, _ = make_constraints(equipment=[], known_equipment=known())
+    facts = prescription.facts()
+    items = []
+    for exercise_id, fact in facts.items():
+        if len(items) == count:
+            break
+        if corpus.equipment(fact) != "bodyweight" or fact.get("difficulty") != "beginner" or fact.get("force_type") == "static":
+            continue
+        if fact.get("is_unilateral") or not constraints.allows(corpus.metadata(fact)):
+            continue
+        items.append(Item(exercise_id, "default", sets, reps=reps, tempo_s=4, rest_s=45, transition_s=30))
+    return constraints, items
+
+
+@pytest.mark.parametrize("minutes", [30, 45, 60])
+def test_check_plan_passes_a_long_workout_sized_by_the_prompt_rule(minutes):
+    constraints, _ = _long_plan(1)
+    probe = _long_plan(40)[1]
+    chosen = []
+    for item in probe:
+        if prescription.estimate_duration(chosen + [item])["total_s"] > minutes * 60:
+            break
+        chosen.append(item)
+    result = check_plan(chosen, constraints, duration_minutes=minutes, body_area="upper")
+    assert not any("total time" in e for e in result.errors), result.errors
+    assert minutes * 0.85 <= result.minutes <= minutes
+    assert len(chosen) >= minutes // 5  # a long workout needs many exercises, not a few with more sets
+
+
+def test_a_few_exercises_cannot_fill_sixty_minutes():
+    constraints, items = _long_plan(4, sets=4)
+    result = check_plan(items, constraints, duration_minutes=60, body_area="upper")
+    assert any("total time" in e for e in result.errors)
+
+
+def test_duration_help_says_how_many_exercises_to_add_when_no_single_edit_fits():
+    from exerciseai.plan_check import duration_help
+
+    plan = [Item("push-up", "default", 3, reps=12, tempo_s=4, rest_s=45, transition_s=30) for _ in range(4)]
+    helped = duration_help(plan, 60)
+    assert helped["ways_to_fit"] == [] and helped["gap_s"] > 0
+    change = helped["change_exercise_count"]
+    assert change["add"] >= 8 and "remove" not in change and change["each_takes_about_s"] > 150
+    too_long = duration_help(plan * 5, 10)
+    assert too_long["change_exercise_count"]["remove"] >= 1
+
+
+def test_duration_help_has_no_exercise_count_when_a_single_edit_fits():
+    from exerciseai.plan_check import duration_help
+
+    plan = [Item("push-up", "default", 2, reps=10, tempo_s=4, rest_s=60)]
+    assert "change_exercise_count" not in duration_help(plan, 4)

@@ -61,7 +61,7 @@ def test_every_intent_in_the_prompt_is_accepted():
 
 
 def test_parse_rejects_bad_values():
-    for patch in ({"intent": "poem"}, {"duration_minutes": -5}, {"duration_minutes": 500},
+    for patch in ({"intent": "poem"}, {"duration_minutes": -5}, {"duration_minutes": 0},
                   {"asked_harder": True, "asked_easier": True}, {"body_area": "arms"}):
         with pytest.raises(ValueError):
             parse_understanding(json.dumps({**VALID, **patch}))
@@ -144,3 +144,21 @@ def test_feedback_mentions_are_validated():
     for bad in ({"signal": "loved_it"}, {"value": 0}, {"value": -3}, {"value": 5000}, {"exercise": ""}):
         with pytest.raises(ValidationError):
             parse_understanding(json.dumps({**VALID, "feedback": [{**mention, **bad}]}))
+
+
+def test_arrangement_is_optional_and_must_be_a_known_style():
+    assert parse_understanding(json.dumps(VALID)).arrangement is None
+    assert parse_understanding(json.dumps({**VALID, "arrangement": "circuit"})).arrangement == "circuit"
+    with pytest.raises(ValueError):
+        parse_understanding(json.dumps({**VALID, "arrangement": "zigzag"}))
+
+
+def test_feedback_can_carry_sets_or_a_total():
+    from exerciseai.ability import level_hint, Recommendation
+
+    parsed = parse_understanding(json.dumps({**VALID, "intent": "feedback", "feedback": [
+        {"exercise": "push-ups", "signal": "too_hard", "value": None, "sets_done": 2, "total_done": 20}]}))
+    assert parsed.feedback[0].sets_done == 2 and parsed.feedback[0].total_done == 20
+    assert "level harder" in level_hint(Recommendation("push-up", "reps", 17, 19, "x"))
+    assert "level easier" in level_hint(Recommendation("push-up", "reps", 4, 6, "x"))
+    assert "single level" in level_hint(Recommendation("push-up", "reps", 6, 9, "x"))

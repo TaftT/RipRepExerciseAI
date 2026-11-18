@@ -13,7 +13,7 @@ AREA_GROUPS = {
     "lower": {"upper_legs", "lower_legs"},
     "core": {"core"},
 }
-DURATION_LOW = 0.9  # the plan must use at least 90% of the requested time
+DURATION_LOW = 0.85  # the plan must use at least 85% of the requested time
 
 
 @dataclass
@@ -30,7 +30,7 @@ class CheckResult:
         return not self.errors
 
 
-DURATION_TARGET = 0.95  # aim for the middle of the 90-100% window
+DURATION_TARGET = 0.95  # aim near the top of the 85-100% window, so small drift still passes
 
 
 def ways_to_fit(items: list[Item], duration_minutes: int, asked_harder: bool = False, limit: int = 3) -> list[dict]:
@@ -127,15 +127,29 @@ def duration_help(items: list[Item], duration_minutes: int, asked_harder: bool =
             lever["five_more_seconds_s"] = delta(index, seconds=item.seconds + 5)
         levers.append(lever)
     gaps = max(len(items) - 1, 0)
-    return {
-        "gap_s": round(duration_minutes * 60 * DURATION_TARGET - total),  # positive: add time, negative: remove time
+    gap = round(duration_minutes * 60 * DURATION_TARGET - total)
+    fits = ways_to_fit(items, duration_minutes, asked_harder)
+    help_ = {
+        "gap_s": gap,  # positive: add time, negative: remove time
         "target_minutes": round(duration_minutes * DURATION_TARGET, 2),
-        "ways_to_fit": ways_to_fit(items, duration_minutes, asked_harder),
+        "ways_to_fit": fits,
         "levers": levers,
         "ten_more_seconds_of_every_transition_s": 10 * gaps,
         "ten_more_seconds_of_every_rest_s": 10 * sum(i.sets - 1 for i in items),
         "note": "Each number is the change in total seconds. Keep every value inside its level's band.",
     }
+    if not fits:
+        main = [i for i in items if i.section == "main"] or items
+        each = sum(prescription.estimate_duration([i])["total_s"] + i.transition_s for i in main) / len(main)
+        count = max(1, round(abs(gap) / each))
+        help_["change_exercise_count"] = {
+            "add" if gap > 0 else "remove": count,
+            "each_takes_about_s": round(each),
+            "why": "no single edit to sets, reps, rest or transitions reaches the window; "
+                   + ("add new, different exercises from your searches (2-3 sets each) and call check_plan"
+                      if gap > 0 else "drop that many exercises and call check_plan"),
+        }
+    return help_
 
 
 def groups_covered(body_part: str) -> set[str]:

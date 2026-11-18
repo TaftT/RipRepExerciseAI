@@ -10,7 +10,7 @@ import json
 import os
 import re
 import tempfile
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Protocol
@@ -21,10 +21,24 @@ STATE_DIR = Path(__file__).resolve().parent.parent / "state" / "feedback"
 MAX_RECORDS = 200  # per user: the newest reports are what matters, and the file must stay small
 
 
+@dataclass(frozen=True)
+class PlanEntry:
+    """One exercise of the last workout given to a user: what was prescribed."""
+
+    exercise_id: str
+    sets: int
+    reps: int | None = None
+    seconds: int | None = None
+
+
 class FeedbackStore(Protocol):
     def history(self, user_id: str) -> list[Record]: ...
 
     def add(self, user_id: str, records: list[Record]) -> None: ...
+
+    def last_plan(self, user_id: str) -> list[PlanEntry]: ...
+
+    def save_plan(self, user_id: str, entries: list[PlanEntry]) -> None: ...
 
 
 def _check_user_id(user_id: str) -> None:
@@ -42,6 +56,7 @@ class MemoryFeedbackStore:
 
     def __init__(self) -> None:
         self._data: dict[str, list[Record]] = {}
+        self._plans: dict[str, list[PlanEntry]] = {}
 
     def history(self, user_id: str) -> list[Record]:
         _check_user_id(user_id)
@@ -50,6 +65,14 @@ class MemoryFeedbackStore:
     def add(self, user_id: str, records: list[Record]) -> None:
         _check_user_id(user_id)
         self._data[user_id] = (self._data.get(user_id, []) + stamped(records))[-MAX_RECORDS:]
+
+    def last_plan(self, user_id: str) -> list[PlanEntry]:
+        _check_user_id(user_id)
+        return list(self._plans.get(user_id, []))
+
+    def save_plan(self, user_id: str, entries: list[PlanEntry]) -> None:
+        _check_user_id(user_id)
+        self._plans[user_id] = list(entries)
 
 
 class JsonFileFeedbackStore:
@@ -85,6 +108,39 @@ class JsonFileFeedbackStore:
             with os.fdopen(handle, "w", encoding="utf-8") as file:
                 json.dump([asdict(r) for r in merged], file, indent=1)
             os.replace(temp, path)  # the file is either the old version or the new one, never half written
+        except BaseException:
+            if os.path.exists(temp):
+                os.unlink(temp)
+            raise
+
+    def _plan_path(self, user_id: str) -> Path:
+        _check_user_id(user_id)
+        return self.directory / f"{user_id}.plan.json"
+
+    def last_plan(self, user_id: str) -> list[PlanEntry]:
+        path = self._plan_path(user_id)
+        if not path.exists():
+            return []
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:
+            return []
+        entries = []
+        for item in raw if isinstance(raw, list) else []:
+            if isinstance(item, dict) and isinstance(item.get("exercise_id"), str) and isinstance(item.get("sets"), int):
+                reps, seconds = item.get("reps"), item.get("seconds")
+                entries.append(PlanEntry(item["exercise_id"], item["sets"],
+                                         reps if isinstance(reps, int) else None, seconds if isinstance(seconds, int) else None))
+        return entries
+
+    def save_plan(self, user_id: str, entries: list[PlanEntry]) -> None:
+        path = self._plan_path(user_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handle, temp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+        try:
+            with os.fdopen(handle, "w", encoding="utf-8") as file:
+                json.dump([asdict(e) for e in entries], file, indent=1)
+            os.replace(temp, path)
         except BaseException:
             if os.path.exists(temp):
                 os.unlink(temp)

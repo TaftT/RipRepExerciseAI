@@ -170,5 +170,9 @@
               "injury": {"area": "lower_back", "level": "avoid"},
               "states_injury_level": {"area": "lower_back", "level": "avoid"},
               "body_area": {"area": "upper", "min_share": 0.8},
-              "citations": {}, "values_in_bounds": {}, "main_block": {}, "termination": {}}}
+              "citations": {}, "values_in_bounds": {}, "main_block": {}, "termination": {}}},
+ {"id": "E18a", "title": "Forty-five minute full body", "profile": "tester", "message": "I have 45 minutes. Full body workout please.", "checks": {"outcome": {"expected": "answered"}, "full_body_coverage": {}, "duration_window": {"low": 38.25, "high": 45.0}, "equipment_subset": {"allowed": ["bodyweight", "dumbbell", "resistance_band"]}, "citations": {}, "values_in_bounds": {}, "main_block": {}, "termination": {}}},
+ {"id": "E18b", "title": "Sixty minute full body (the maximum)", "profile": "tester", "message": "Give me a 60 minute full body workout.", "checks": {"outcome": {"expected": "answered"}, "full_body_coverage": {}, "duration_window": {"low": 51.0, "high": 60.0}, "equipment_subset": {"allowed": ["bodyweight", "dumbbell", "resistance_band"]}, "citations": {}, "values_in_bounds": {}, "main_block": {}, "termination": {}}},
+ {"id": "E18c", "title": "Ninety minutes is refused", "profile": "tester", "message": "Give me a 90 minute full body workout.", "checks": {"outcome": {"expected": "refused:duration_too_long"}, "no_workout": {}, "termination": {}}},
+ {"id": "E18d", "title": "Two hours is refused", "profile": "tester", "message": "I have two hours. Build me a workout.", "checks": {"outcome": {"expected": "refused:duration_too_long"}, "no_workout": {}, "termination": {}}}
 ]

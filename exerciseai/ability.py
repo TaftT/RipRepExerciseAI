@@ -119,10 +119,24 @@ def check_items(items, recommendations_by_id: dict[str, Recommendation]) -> list
     return errors
 
 
+BANDS = {
+    "reps": {"easier": (3, 7), "default": (8, 12), "harder": (13, 20)},
+    "seconds": {"easier": (15, 29), "default": (30, 49), "harder": (50, 90)},
+}
+
+
+def level_hint(recommendation: Recommendation) -> str:
+    """The level whose band contains the whole range, so the planner does not pick a level that rejects its numbers."""
+    for level, (low, high) in BANDS[recommendation.kind].items():
+        if low <= recommendation.low and recommendation.high <= high:
+            return f"use level {level}"
+    return "pick one value inside a single level's band (easier, default or harder), and set that level"
+
+
 def describe(recommendation: Recommendation) -> str:
     unit = "reps" if recommendation.kind == "reps" else "seconds"
-    return (f"{recommendation.exercise_id}: prescribe {recommendation.low}-{recommendation.high} {unit} "
-            f"({recommendation.basis}); use level easier unless the range reaches the default band")
+    return (f"{recommendation.exercise_id}: prescribe {recommendation.low}-{recommendation.high} {unit} per set "
+            f"({recommendation.basis}); {level_hint(recommendation)}")
 
 
 _SQUASH = re.compile(r"[^a-z0-9]")

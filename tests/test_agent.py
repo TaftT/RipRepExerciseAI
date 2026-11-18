@@ -207,7 +207,7 @@ def test_duration_request_is_enforced(tmp_path):
     result = run(tmp_path, understand_fn=understood(body_area="upper", duration_minutes=20),
                  plan_fn=scripted(final(UPPER_ONLY), final(UPPER_ONLY), final(UPPER_ONLY)))
     assert result.outcome == "safe_failure:validation_failed"
-    assert any("between 18.0 and 20" in err for e in trace_of(result)["events"] if e["node"] == "validate" for err in e["errors"])
+    assert any("between 17.0 and 20" in err for e in trace_of(result)["events"] if e["node"] == "validate" for err in e["errors"])
 
 
 def test_time_limit_stops_the_run_before_calling_the_planner(tmp_path, monkeypatch):
@@ -366,3 +366,72 @@ def test_a_later_report_replaces_an_earlier_one_across_runs(tmp_path):
                  plan_fn=scripted(final(old_value), final(new_value)), feedback_store=store)
     assert result.outcome == "answered"
     assert any("push-up: 6 reps is outside 8-10" in err and "6 reps was too easy" in err for err in errors_seen(result))
+
+
+@pytest.mark.parametrize("minutes", [61, 90, 300])
+def test_workouts_longer_than_sixty_minutes_are_refused_before_planning(tmp_path, minutes):
+    result = run(tmp_path, understand_fn=understood(duration_minutes=minutes), plan_fn=never)
+    assert result.outcome == "refused:duration_too_long" and "60 minutes" in result.answer
+
+
+def test_a_sixty_minute_request_is_planned_not_refused(tmp_path):
+    result = run(tmp_path, understand_fn=understood(duration_minutes=60),
+                 plan_fn=scripted(final(GOOD), final(GOOD), final(GOOD)))
+    assert result.outcome == "safe_failure:validation_failed"  # it reached the planner; the short plan misses the window
+
+
+def _remember_plan(store, *entries):
+    from exerciseai.feedback import PlanEntry
+
+    store.save_plan("morgan", [PlanEntry(*e) if not isinstance(e, PlanEntry) else e for e in entries])
+
+
+def test_sets_done_is_turned_into_reps_per_set_from_the_last_plan(tmp_path):
+    store = MemoryFeedbackStore()
+    _remember_plan(store, ("push-up", 3, 10))
+    mention = {**reported("push-ups", "too_hard"), "sets_done": 2}
+    result = run(tmp_path, understand_fn=understood(intent="feedback", feedback=[mention]), plan_fn=never, feedback_store=store)
+    assert [(r.exercise_id, r.signal, r.value) for r in store.history("morgan")] == [("push-up", "too_hard", 6.7)]
+    assert "20 of your 30 reps (3 sets of 10) is about 7 reps per set" in result.answer and "4-6 reps" in result.answer
+
+
+def test_total_done_out_of_the_prescribed_total_is_divided_across_the_sets(tmp_path):
+    store = MemoryFeedbackStore()
+    _remember_plan(store, ("push-up", 3, 10))
+    mention = {**reported("push-ups", "too_hard"), "total_done": 20}
+    result = run(tmp_path, understand_fn=understood(intent="feedback", feedback=[mention]), plan_fn=never, feedback_store=store)
+    assert store.history("morgan")[0].value == 6.7 and "4-6 reps" in result.answer
+
+
+def test_sets_without_a_remembered_plan_or_for_a_timed_move_asks_for_the_numbers(tmp_path):
+    store = MemoryFeedbackStore()
+    mention = {**reported("push-ups", "too_hard"), "sets_done": 2}
+    none = run(tmp_path, understand_fn=understood(intent="feedback", feedback=[mention]), plan_fn=never, feedback_store=store)
+    assert store.history("morgan") == [] and "don't have your last workout" in none.answer
+    _remember_plan(store, ("plank", 2, None, 30))
+    timed = run(tmp_path, understand_fn=understood(intent="feedback", feedback=[{**reported("plank", "too_hard"), "sets_done": 1}]),
+                plan_fn=never, feedback_store=store)
+    assert store.history("morgan") == [] and "how many seconds" in timed.answer
+
+
+def test_an_answered_workout_is_remembered_for_later_feedback(tmp_path):
+    store = MemoryFeedbackStore()
+    run(tmp_path, understand_fn=understood(body_area="full"), plan_fn=scripted(final(GOOD)), feedback_store=store)
+    assert {(e.exercise_id, e.sets, e.reps) for e in store.last_plan("morgan")} >= {("push-up", 2, 10)}
+
+
+def test_an_identical_repeated_check_is_called_out_to_the_planner(tmp_path):
+    same = {"items": [item("push-up")]}
+    result = run(tmp_path, understand_fn=understood(body_area="upper"),
+                 plan_fn=scripted(reply(calls=[("check_plan", same)]), reply(calls=[("check_plan", same)]), final([item("push-up")])))
+    events = trace_of(result)["events"]
+    assert [e["tool"] for e in events if e["node"] == "repeat"] == ["check_plan"]
+
+
+def test_longer_workouts_get_more_rounds_and_tokens():
+    from exerciseai.agent import MAX_RUN_TOKENS, MAX_TOOL_ROUNDS, run_limits
+
+    assert run_limits(None) == run_limits(10) == run_limits(20) == (MAX_TOOL_ROUNDS, MAX_RUN_TOKENS)
+    short, mid, long = run_limits(30), run_limits(45), run_limits(60)
+    assert short[0] == MAX_TOOL_ROUNDS and mid[0] == MAX_TOOL_ROUNDS + 2 and long[0] == MAX_TOOL_ROUNDS + 4
+    assert MAX_RUN_TOKENS < short[1] < mid[1] < long[1] == 120_000

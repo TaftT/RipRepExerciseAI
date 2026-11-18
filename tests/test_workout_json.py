@@ -34,7 +34,7 @@ def test_one_item_per_set_with_rests_between_sets():
 def test_two_exercises_with_a_transition_and_a_hold():
     plan = [Item("push-up", "default", 2, reps=10, tempo_s=4, rest_s=45, transition_s=20),
             Item("plank", "default", 2, seconds=30, rest_s=30)]
-    items, total = expand(plan)
+    items, total = expand(plan, "straight")
     kinds = [(i.get("move"), i.get("type"), i.get("value"), i.get("rest")) for i in items]
     assert kinds == [("Push-Up", "reps", 10, None), (None, None, None, 45), ("Push-Up", "reps", 10, None),
                      (None, None, None, 20), ("Plank", "seconds", 30, None), (None, None, None, 30), ("Plank", "seconds", 30, None)]
@@ -127,9 +127,10 @@ def test_answered_run_returns_a_valid_document_whose_ids_match_the_plan(tmp_path
     workout = document["workouts"][0]
     assert workout["title"] == "Starter" and workout["paragraphs"][0] == "Why."
     assert workout["paragraphs"][-1] == "Exercise data by RepDB (repdb.co)" and "not medical advice" in workout["paragraphs"][-2]
-    assert workout["paragraphs"][1].startswith("Estimated calories: about ") and len(workout["paragraphs"]) == 5
+    assert workout["paragraphs"][1].startswith("Estimated calories: about ") and len(workout["paragraphs"]) == 6
     assert workout["paragraphs"][2].startswith("Equipment I will use:")
-    assert [i["id"] for i in workout["items"] if "id" in i] == ["push-up"] * 2 + ["bodyweight-squat"] * 2 + ["plank"] * 2
+    assert workout["paragraphs"][3].startswith("Order: circuit of Push-Up, Bodyweight Squat, Plank")
+    assert [i["id"] for i in workout["items"] if "id" in i] == ["push-up", "bodyweight-squat", "plank"] * 2
     assert document["meta"]["total_minutes"] == 6.58 and document["meta"]["estimated_kcal"] > 0
     assert document["meta"]["attribution"] == "Exercise data by RepDB (repdb.co)"
     assert json.loads(result.trace_path.read_text(encoding="utf-8"))["document"] == document
@@ -156,3 +157,88 @@ def test_info_paragraphs_come_from_meta_in_a_fixed_order_and_are_not_capped():
     ]
     bare = build_document("t", "d", [], [Item("push-up", "default", 1, reps=10, tempo_s=4)], {"estimated_kcal": 9})
     assert bare["workouts"][0]["paragraphs"] == ["Estimated calories: about 9 kcal (an estimate from MET values and active time only)."]
+
+
+def _moves(items):
+    return [i["id"] for i in items if "id" in i]
+
+
+def _trio(sets=3):
+    return [Item("push-up", "default", sets, reps=10, tempo_s=4, rest_s=45, transition_s=20),
+            Item("bodyweight-squat", "default", sets, reps=10, tempo_s=4, rest_s=40, transition_s=25),
+            Item("plank", "default", sets, seconds=30, rest_s=35, transition_s=30)]
+
+
+def test_three_equal_set_moves_become_a_circuit_by_default():
+    items, _ = expand(_trio())
+    assert _moves(items) == ["push-up", "bodyweight-squat", "plank"] * 3
+
+
+def test_straight_keeps_all_sets_of_a_move_together():
+    items, _ = expand(_trio(), "straight")
+    assert _moves(items) == ["push-up"] * 3 + ["bodyweight-squat"] * 3 + ["plank"] * 3
+
+
+def test_superset_alternates_pairs_and_leaves_the_odd_move_straight():
+    items, _ = expand(_trio(2), "superset")
+    assert _moves(items) == ["push-up", "bodyweight-squat"] * 2 + ["plank"] * 2
+
+
+def test_two_equal_set_moves_default_to_a_superset():
+    items, _ = expand(_trio()[:2])
+    assert _moves(items) == ["push-up", "bodyweight-squat"] * 3
+
+
+@pytest.mark.parametrize("arrangement", [None, "straight", "superset", "circuit"])
+def test_every_arrangement_takes_exactly_the_same_time(arrangement):
+    plan = _trio() + [Item("db-squat", "default", 2, reps=12, tempo_s=4, rest_s=30, transition_s=20)]
+    assert expand(plan, arrangement)[1] == prescription.estimate_duration(plan)["total_s"]
+
+
+def test_unequal_set_counts_are_not_mixed():
+    plan = [_trio()[0], Item("bodyweight-squat", "default", 2, reps=10, tempo_s=4)]
+    assert _moves(expand(plan)[0]) == ["push-up"] * 3 + ["bodyweight-squat"] * 2
+
+
+def test_warmup_and_single_set_moves_stay_in_place():
+    plan = [Item("bodyweight-squat", "default", 3, reps=10, tempo_s=4, section="warmup"), *_trio(),
+            Item("plank", "default", 1, seconds=30, section="cooldown")]
+    ids = _moves(expand(plan)[0])
+    assert ids[:3] == ["bodyweight-squat"] * 3 and ids[-1] == "plank"
+    assert ids[3:12] == ["push-up", "bodyweight-squat", "plank"] * 3
+
+
+def test_pause_after_a_set_is_the_moves_rest_and_after_its_last_set_its_transition():
+    items, _ = expand(_trio(2))
+    assert [i["rest"] for i in items if "rest" in i] == [45, 40, 35, 20, 25]
+
+
+def test_a_long_run_is_split_into_balanced_circuits():
+    from exerciseai.workout_json import arrange
+    assert [len(g) for g in arrange([Item("push-up", "default", 2, reps=10)] * 6)] == [3, 3]
+    assert [len(g) for g in arrange([Item("push-up", "default", 2, reps=10)] * 7)] == [4, 3]
+
+
+def test_a_one_sided_move_keeps_both_sides_together_inside_a_circuit():
+    plan = [Item(STEPUP, "default", 2, reps=10, tempo_s=4, rest_s=30), *_trio(2)[:2]]
+    items, _ = expand(plan, "circuit")
+    assert _moves(items)[:3] == [STEPUP, STEPUP, "push-up"]
+
+
+def test_the_document_states_the_order_and_has_the_same_total():
+    plan = _trio()
+    plain = build_document("t", "d", [], plan, meta={"total_minutes": 1}, arrangement="straight")
+    circuit = build_document("t", "d", [], plan, meta={"total_minutes": 1})
+    assert any("circuit of Push-Up" in p for p in circuit["workouts"][0]["paragraphs"])
+    assert not any(p.startswith("Order:") for p in plain["workouts"][0]["paragraphs"])
+    assert circuit["meta"]["order"].startswith("Order: circuit of")
+
+
+def test_the_users_arrangement_reaches_the_exported_order(tmp_path):
+    final = AIMessage(content=json.dumps({"title": "Starter", "description": "Short.", "paragraphs": ["Why."], "items": GOOD}))
+    result = run_agent("morgan", "a workout, all sets in a row", trace_dir=tmp_path, feedback_store=MemoryFeedbackStore(),
+                       understand_fn=lambda m: (Understanding(intent="workout", body_area="full", arrangement="straight"), []),
+                       plan_fn=scripted(final))
+    workout = result.to_json()["workouts"][0]
+    assert [i["id"] for i in workout["items"] if "id" in i] == ["push-up"] * 2 + ["bodyweight-squat"] * 2 + ["plank"] * 2
+    assert not any(p.startswith("Order:") for p in workout["paragraphs"])

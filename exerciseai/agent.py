@@ -21,22 +21,31 @@ from pydantic import BaseModel, ValidationError
 from typing_extensions import TypedDict
 
 from . import ability, corpus, llm, moves, plan_check, prescription, prompts
-from .feedback import FeedbackStore, JsonFileFeedbackStore
+from .feedback import FeedbackStore, JsonFileFeedbackStore, PlanEntry
 from .filters import UnsupportedInjury
 from .profile import Profile, load_profile
 from .request import Resolved, build_constraints
 from .chat_model import make_chat_model
 from .tools import PlanItem, make_tools
-from .understand import Understanding, UnderstandError, understand
-from .workout_json import LIMITS, build_document, clean_paragraphs, clean_text
+from .understand import MAX_WORKOUT_MINUTES, Understanding, UnderstandError, understand
+from .workout_json import LIMITS, build_document, clean_paragraphs, clean_text, order_note
 
 MAX_TOOL_ROUNDS = 8
 MAX_CALLS_PER_ROUND = 8
-NUDGE_AFTER_ROUNDS = 3  # remind a planner that is still only searching how much of its budget is gone
+RETRY_ROUNDS = 3  # extra tool rounds granted after a failed validation, so a near miss can be fixed
+NUDGE_AFTER_ROUNDS = 3 # remind a planner that is still only searching how much of its budget is gone
 DRAFT_TOOLS = ("estimate_duration", "check_plan")
 MAX_RETRIES = 2
 MAX_EMPTY_REPLIES = 2  # an empty model reply is a transport glitch, not a failed plan, so it has its own budget
 MAX_RUN_TOKENS = 60_000
+LONG_FROM_MINUTES = 20  # beyond this a workout has more exercises, so the planner needs more rounds and tokens
+TOKENS_PER_EXTRA_MINUTE = 1_500
+
+
+def run_limits(minutes: int | None) -> tuple[int, int]:
+    """(tool rounds, tokens) for a request: longer workouts need more exercises, so more planning."""
+    extra = max(0, (minutes or 0) - LONG_FROM_MINUTES)
+    return MAX_TOOL_ROUNDS + 2 * (extra // 20), MAX_RUN_TOKENS + TOKENS_PER_EXTRA_MINUTE * extra
 MAX_RUN_SECONDS = 180  # wall-clock limit: a slow or rate-limited model service must not leave the user waiting
 MAX_CALL_SECONDS = 60
 MAX_MESSAGE_CHARS = 1000
@@ -46,6 +55,7 @@ TRACE_DIR = Path(__file__).resolve().parent.parent / "traces"
 class AgentState(TypedDict):
     messages: Annotated[list[AnyMessage], add_messages]
     tool_rounds: int
+    round_limit: int
     tool_calls: int
     retries: int
     route: str
@@ -94,6 +104,8 @@ class RunContext:
     detail: str = ""
     empty_replies: int = 0
     drafted: bool = False  # the planner has called estimate_duration or check_plan
+    token_limit: int = MAX_RUN_TOKENS
+    last_args: dict = field(default_factory=dict)  # tool name -> the arguments of its previous call
     feedback_store: FeedbackStore | None = None
     events: list[dict] = field(default_factory=list)
     usage: list[dict] = field(default_factory=list)
@@ -182,12 +194,20 @@ def render_answer(final: FinalPlan, check: plan_check.CheckResult, ctx: RunConte
     parts += [final.description, ""] if final.description else []
     parts += [p for paragraph in final.paragraphs for p in (paragraph, "")]
     parts += ["| # | Section | Exercise | Work | Rest between sets |", "|---|---|---|---|---|", *rows, ""]
+    order = order_note(items, ctx.resolved.arrangement)
+    parts += [order, ""] if order else []
     parts.append(f"Total time: about {check.minutes:.1f} min ({low:.1f} to {high:.1f} min if each rep takes 3 to 5 seconds).")
     parts.append(f"Estimated calories: about {kcal:.0f} kcal (an estimate from MET values and active time only).")
     if ctx.resolved.notes:
         parts += ["", "Notes:", *[f"- {note}" for note in ctx.resolved.notes]]
     parts += ["", prompts.DISCLAIMER, prompts.ATTRIBUTION]
     return "\n".join(parts)
+
+
+def _prescribed(plan: list[PlanEntry], exercise_id: str) -> PlanEntry | None:
+    """What the last workout asked for on this exercise (the entry with the most sets if it appeared twice)."""
+    matches = [e for e in plan if e.exercise_id == exercise_id and e.sets > 0]
+    return max(matches, key=lambda e: e.sets) if matches else None
 
 
 def process_feedback(ctx: RunContext) -> tuple[int, list[str]]:
@@ -207,7 +227,20 @@ def process_feedback(ctx: RunContext) -> tuple[int, list[str]]:
         elif signal == "max_seconds" and not static:
             notes.append(f"I record maximum repetitions, not hold times, for {facts[exercise_id]['name_en']}, so I did not record that.")
             continue
-        records.append(ability.Record(exercise_id, signal, mention.value))
+        value = mention.value
+        if value is None and (mention.sets_done or mention.total_done):
+            entry = _prescribed(ctx.feedback_store.last_plan(ctx.profile.user_id), exercise_id)
+            name = facts[exercise_id]["name_en"]
+            if entry is None:
+                notes.append(f"I don't have your last workout with {name}, so tell me how many reps you did, for example \"I managed 6 {name.lower()}\".")
+                continue
+            if entry.reps is None:
+                notes.append(f"{name} was timed in your last workout, so tell me how many seconds you held it.")
+                continue
+            done = mention.total_done if mention.total_done else mention.sets_done * entry.reps
+            value = round(done / entry.sets, 1)
+            notes.append(f"{done:g} of your {entry.sets * entry.reps} reps ({entry.sets} sets of {entry.reps}) is about {value:.0f} reps per set.")
+        records.append(ability.Record(exercise_id, signal, value))
     if records:
         ctx.feedback_store.add(ctx.profile.user_id, records)
     for record in records:
@@ -250,6 +283,8 @@ def build_graph(ctx: RunContext):
         ctx.understood = understood
         ctx.log("understand", result=understood.model_dump())
         if understood.intent == "workout":
+            if understood.duration_minutes and understood.duration_minutes > MAX_WORKOUT_MINUTES:
+                return {"route": "refuse", "reason": "duration_too_long"}
             return {"route": "workout"}
         if understood.intent == "feedback":
             return {"route": "feedback"}
@@ -277,10 +312,11 @@ def build_graph(ctx: RunContext):
             duration_minutes=ctx.resolved.duration_minutes,
             notes=ctx.resolved.notes,
         )
-        return {"messages": [SystemMessage(prompts.PLAN_SYSTEM), HumanMessage(request_context(ctx))]}
+        rounds, ctx.token_limit = run_limits(ctx.resolved.duration_minutes)
+        return {"round_limit": rounds, "messages": [SystemMessage(prompts.PLAN_SYSTEM), HumanMessage(request_context(ctx))]}
 
     def plan_node(state: AgentState) -> dict:
-        if ctx.total_tokens >= MAX_RUN_TOKENS:
+        if ctx.total_tokens >= ctx.token_limit:
             ctx.log("plan", error="token budget used up")
             return {"route": "safefail", "reason": "token_limit"}
         if ctx.seconds_left() <= 0:
@@ -302,7 +338,7 @@ def build_graph(ctx: RunContext):
             return "safefail"
         last = state["messages"][-1]
         if isinstance(last, AIMessage) and last.tool_calls:
-            return "limit" if state["tool_rounds"] >= MAX_TOOL_ROUNDS else "tools"
+            return "limit" if state["tool_rounds"] >= state["round_limit"] else "tools"
         return "validate"
 
     def tools_node(state: AgentState) -> dict:
@@ -322,10 +358,20 @@ def build_graph(ctx: RunContext):
             ctx.log("tool", name=call["name"], args=call["args"], result=content[:1500])
             replies.append(ToolMessage(content=content, tool_call_id=call["id"], name=call["name"]))
         ctx.drafted = ctx.drafted or any(call["name"] in DRAFT_TOOLS for call in last.tool_calls)
+        repeated = [c["name"] for c in last.tool_calls[:MAX_CALLS_PER_ROUND]
+                    if c["name"] in DRAFT_TOOLS and ctx.last_args.get(c["name"]) == json.dumps(c["args"], sort_keys=True, default=str)]
+        for call in last.tool_calls[:MAX_CALLS_PER_ROUND]:
+            ctx.last_args[call["name"]] = json.dumps(call["args"], sort_keys=True, default=str)
+        if repeated:
+            replies.append(HumanMessage(
+                f"That {repeated[0]} call was identical to your previous one, so it returned the same result. "
+                "Change the plan first (see duration_help: ways_to_fit or change_exercise_count), then call check_plan."
+            ))
+            ctx.log("repeat", tool=repeated[0])
         rounds_used = state["tool_rounds"] + 1
         if rounds_used >= NUDGE_AFTER_ROUNDS and not ctx.drafted:
             replies.append(HumanMessage(
-                f"You have used {rounds_used} of {MAX_TOOL_ROUNDS} tool rounds without drafting a plan. Draft the workout "
+                f"You have used {rounds_used} of {state["round_limit"]} tool rounds without drafting a plan. Draft the workout "
                 "now from the exercises you have found, call check_plan, and give the final JSON. Do not keep searching "
                 "for exercises this user's limits exclude."
             ))
@@ -369,7 +415,8 @@ def build_graph(ctx: RunContext):
         if retries > MAX_RETRIES:
             return {"retries": retries, "route": "safefail", "reason": "validation_failed"}
         feedback = "Your plan failed these checks:\n- " + "\n- ".join(errors) + "\nFix them (you may use tools) and reply with the corrected final JSON only."
-        return {"retries": retries, "route": "plan", "messages": [HumanMessage(feedback)]}
+        limit = max(state["round_limit"], state["tool_rounds"] + RETRY_ROUNDS)
+        return {"retries": retries, "route": "plan", "round_limit": limit, "messages": [HumanMessage(feedback)]}
 
     def respond_node(state: AgentState) -> dict:
         final, check = ctx.final
@@ -385,7 +432,12 @@ def build_graph(ctx: RunContext):
                 "attribution": moves.ATTRIBUTION,
                 "disclaimer": prompts.DISCLAIMER,
             },
+            arrangement=ctx.resolved.arrangement,
         )
+        try:
+            ctx.feedback_store.save_plan(ctx.profile.user_id, [PlanEntry(i.exercise_id, i.sets, i.reps, i.seconds) for i in items])
+        except OSError as error:
+            ctx.log("save_plan", error=str(error))  # not being able to remember the plan must not lose the workout
         return {"answer": render_answer(final, check, ctx), "outcome": "answered"}
 
     def feedback_node(state: AgentState) -> dict:
@@ -477,7 +529,7 @@ def run_agent(
     if understand_fn:
         ctx.understand_fn = understand_fn
     initial: AgentState = {
-        "messages": [], "tool_rounds": 0, "tool_calls": 0, "retries": 0,
+        "messages": [], "tool_rounds": 0, "round_limit": MAX_TOOL_ROUNDS, "tool_calls": 0, "retries": 0,
         "route": "", "reason": "", "answer": "", "outcome": "",
     }
     if len(message) > MAX_MESSAGE_CHARS:

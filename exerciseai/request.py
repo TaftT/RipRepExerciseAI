@@ -20,6 +20,7 @@ class Resolved:
     asked_easier: bool
     notes: list[str]  # shown to the user so a wrong reading can be corrected
     recommendations: dict = field(default_factory=dict)  # exercise id -> ability.Recommendation, set by the agent
+    arrangement: str | None = None  # circuit, superset, straight, or None to let code choose
 
 
 def build_constraints(profile: Profile, understood: Understanding, known_equipment: set[str]) -> Resolved:
@@ -66,4 +67,5 @@ def build_constraints(profile: Profile, understood: Understanding, known_equipme
         asked_harder=understood.asked_harder,
         asked_easier=understood.asked_easier,
         notes=notes,
+        arrangement=understood.arrangement,
     )

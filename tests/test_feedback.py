@@ -60,3 +60,13 @@ def test_the_file_store_leaves_no_temp_files_and_persists_across_instances(tmp_p
     JsonFileFeedbackStore(tmp_path).add("alex", [Record("push-up", "max_reps", 4)])
     assert [p.name for p in tmp_path.iterdir()] == ["alex.json"]
     assert JsonFileFeedbackStore(tmp_path).history("alex")[0].value == 4
+
+
+def test_last_plan_round_trips_and_is_replaced_not_appended(store):
+    from exerciseai.feedback import PlanEntry
+
+    assert store.last_plan("alex") == []
+    store.save_plan("alex", [PlanEntry("push-up", 3, reps=10), PlanEntry("plank", 2, seconds=30)])
+    store.save_plan("alex", [PlanEntry("push-up", 2, reps=12)])
+    assert store.last_plan("alex") == [PlanEntry("push-up", 2, reps=12)]
+    assert store.history("alex") == []  # the plan is not a report
