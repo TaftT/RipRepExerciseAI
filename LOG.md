@@ -38,7 +38,7 @@
 ## Step 2: Scope, sources, and evaluation cases
 **What we did:** Wrote `docs/SCOPE.md` (problem, user, agent task, boundaries, use cases, success criteria, sources, tools, PoC design, eval cases E1-E11, PEAS, risks) and `docs/SOURCES.md` (summaries of RepDB, CDC, HHS, ACSM and the design decision each one drives).
 
-**How it works:** The scope doc is the Assignment 1 proposal. Eval criteria are written so code can check them. SOURCES.md links each rule (8-12 reps, adults 18-64, injury levels, holds in seconds) to the source it comes from.
+**How it works:** The scope doc is the Assignment 11 proposal. Eval criteria are written so code can check them. SOURCES.md links each rule (8-12 reps, adults 18-64, injury levels, holds in seconds) to the source it comes from.
 
 **How it was tested:** No code. Checked claims against real data and sources: read the CDC page (8-12 reps per set, at least 2 days a week) and extracted the text of the HHS Executive Summary PDF (adult, child, older-adult guidelines). Data counts from `data/raw/exercises.json`: shoulder rule admits 196 exercises with tag-and-no-deltoid, 546 with tag-or-no-deltoid (go easy), 430 with no-deltoid (avoid); 166 exercises have `force_type == "static"`; 19 are in the cardio category. The ACSM figures come from a news summary only and are marked unverified.
 
@@ -251,7 +251,7 @@ Live runs with the real model (one run per message, so these are observations, n
 
 ---
 
-## Step 9b: Assignment 1 report draft
+## Step 9b: Assignment 11 report draft
 **What we did:** Wrote `report/assignment11-report.md` (repository, problem and scope, proof of concept and architecture with two figures, evaluation with results and traced evidence, one success, one failure, one limitation, the November 16 plan, and a note on AI assistance) and built `report/assignment11-report.pdf` (10 pages).
 
 **How it was tested:** `report/build_report.py` produced the PDF and its accessibility check passed: tagged structure tree (1 H1, 7 H2, 16 H3, 6 tables with header cells, lists, 2 figures with alt text), document language and title set, text extractable on every page. Four pages were rendered to images and viewed (title page, the workflow figure, the case table, and the results tables); the layout was clean, though the diagram labels are small at page width (they are vector text and zoom without loss). Every number in the report was checked against the saved run records and traces before the PDF was built. That check found three mistakes in my first draft, which were corrected: E9 had 5 of 9 runs unfinished, not 3; the 11 invalid planner replies were 7 empty and 4 with broken JSON, not all empty; and the 23 rejected rest or transition values were 21 transitions of 0 seconds and 2 rests of 0 seconds, where I had claimed only the E12b case was a last-exercise value (verified for E12b from its tool arguments; not checked for the other runs, and the report says so). A guard in the builder refuses to produce a PDF that still contains TODO or placeholder markers.
@@ -262,7 +262,7 @@ Live runs with the real model (one run per message, so these are observations, n
 
 ---
 
-## Step 9c: Shorter Assignment 1 report
+## Step 9c: Shorter Assignment 11 report
 **What we did:** At the author's request, rewrote `report/assignment11-report.md` as a checkpoint report: 10 pages down to 4. Kept every required part (repository, problem and scope, proof of concept with one workflow figure, evaluation, one success and one failure, next-iteration plan, a short AI note). The case results are grouped into one table and the evidence is three short examples; the second figure and the long tables were cut.
 
 **How it was tested:** `report/build_report.py` rebuilt the PDF (4 pages) and its accessibility check passed (tagged, title and language, 1 H1 and 7 H2, one table with header cells, the figure with alt text). The numbers in the grouped table were re-derived from the baseline counts (34 of 57 runs passed all checks: 6 + 6 + 18 + 3 + 0 + 0 + 1). Pages 2 and 3 were rendered and viewed.
@@ -273,7 +273,7 @@ Live runs with the real model (one run per message, so these are observations, n
 
 ---
 
-## Step 9d: Assignment 1 report rebuilt on the scope document
+## Step 9d: Assignment 11 report rebuilt on the scope document
 **What we did:** At the author's request, rebuilt `report/assignment11-report.md` from `docs/SCOPE.md` (the author's own writing) as far as possible: problem, intended user, agent task, boundaries, use cases, success criteria, sources, the evaluation case table, PEAS, and the risks are the scope's wording, lightly trimmed. Added around it the tools as built, the architecture figure, the baseline results (a new result column on the scope's case table), selected evidence, one success, one failure, one limitation, what happened to each planned risk, and the November 16 plan. 8 pages.
 
 **How it works / where it departs from the scope:** The plan's tool list (four tools, one with explicit constraint arguments) is replaced by the five tools as built, and the report says so. Criteria cells in the case table are shortened, and the checks are described as computed independently from the exported JSON. A punctuation slip in the scope's E12 row was fixed in the report only; `docs/SCOPE.md` is unchanged.
@@ -286,7 +286,7 @@ Live runs with the real model (one run per message, so these are observations, n
 
 ---
 
-## Step 9e: Assignment 1 report shortened again
+## Step 9e: Assignment 11 report shortened again
 **What we did:** At the author's request, shortened `report/assignment11-report.md` from 8 pages to 5, keeping the scope document's wording as the base. Merged the problem, user, and task sections; folded the sources, tools, and models into one short section; reduced the success criteria to three bullets and the risks to one limitation entry; kept the use-case table, the PEAS, the figure, and one case table with results; put the evidence inline in the success, failure, and limitation entries.
 
 **How it was tested:** The PDF rebuilt (5 pages) and its accessibility check passed (tagged, title and language, 1 H1 and 11 H2, 2 tables with header cells, the figure with alt text). The case-table page was rendered and viewed. No numbers changed from the earlier version.
@@ -297,20 +297,20 @@ Live runs with the real model (one run per message, so these are observations, n
 
 ---
 
-## Step 10a (Assignment 2, change 1): owned versus requested equipment
+## Step 10a (Assignment 12, change 1): owned versus requested equipment
 **What we did:** The baseline showed that E6 ("Give me a barbell workout, I have no equipment") and E13b ("include barbell exercises") both failed 0 of 3 because extraction put the requested barbell into `equipment`, which means "owned". Added a separate field `requested_equipment` to the `understand` output. Code now allows only owned equipment (profile, or the message's own statement of what the user has); a request for something not owned is dropped, and the answer says so. The answer also always states the equipment it used.
 
 **How it works:** `Understanding.requested_equipment` (default empty). The `understand` prompt defines the two fields and has a new example for the contradiction. In `request.build_constraints`, each requested item is mapped to dataset values; if those are not all inside the owned set, a note is added ("You asked for barbell, but you have not said you own it, so I will not use it."). A second note lists the equipment used. Notes already become paragraphs in the workout JSON, so the user's app receives them.
 
-**How it was tested (real results):** 2 new unit tests (contradiction, owned-and-requested, mixed, default empty); one old test updated because the workout JSON now has 5 paragraphs instead of 4; 101 tests pass. The real model extracted `equipment: []` and `requested_equipment: ["barbell"]` for the E6 message, `equipment: null` and `requested_equipment: ["barbell"]` for the E13b message, and kept "I have a barbell" as owned. Re-ran E6 and E13b 3 times each through the independent checks: 6 of 6 passed (baseline 0 of 6). The E6 answer now shows "Equipment I will use: bodyweight only." Result summary: `eval/results/20261116-135958-a2-step1-equipment.md`. Note: this run used 3 reps at temperature 0 on two cases only; the full re-run comes at the end of Assignment 2.
+**How it was tested (real results):** 2 new unit tests (contradiction, owned-and-requested, mixed, default empty); one old test updated because the workout JSON now has 5 paragraphs instead of 4; 101 tests pass. The real model extracted `equipment: []` and `requested_equipment: ["barbell"]` for the E6 message, `equipment: null` and `requested_equipment: ["barbell"]` for the E13b message, and kept "I have a barbell" as owned. Re-ran E6 and E13b 3 times each through the independent checks: 6 of 6 passed (baseline 0 of 6). The E6 answer now shows "Equipment I will use: bodyweight only." Result summary: `eval/results/20261116-135958-a2-step1-equipment.md`. Note: this run used 3 reps at temperature 0 on two cases only; the full re-run comes at the end of Assignment 12.
 
 **AI vs. my contribution:**
 - AI: designed and wrote the field, prompt change, code, and tests.
-- Me: approved the approach (owned versus requested) and the plan to slim Assignment 2.
+- Me: approved the approach (owned versus requested) and the plan to slim Assignment 12.
 
 ---
 
-## Step 10b (Assignment 2, change 2): bench requirement
+## Step 10b (Assignment 12, change 2): bench requirement
 **What we did:** The baseline found that every answer in E1, E2, and E6 (9 of 9) included an exercise that needs a bench, although no profile owned one. The raw data marks this with a `requires_bench` tag on 83 of 701 exercises, across equipment values (dumbbell 29, barbell 16, no equipment 9, EZ bar 9, bench 7, and others); only 7 of the 83 list a bench as their equipment, which is why the equipment filter missed them. Added a filter rule: when an equipment limit applies and the owned equipment does not include a bench (`flat_bench`), exercises tagged `requires_bench` are excluded. Saying "bench" (profile or message) unlocks them. The decision that one bench unlocks every bench exercise (flat, incline, decline) was mine to confirm and I accepted the default.
 
 **How it works:** `Constraints.where()` adds `tags $not_contains requires_bench` and `Constraints.explain()/allows()` mirror it with the reason "needs a bench, which the user does not have". The tags were already in the Chroma metadata, so no re-ingest was needed. With no equipment limit there is no bench limit.
@@ -323,7 +323,7 @@ Live runs with the real model (one run per message, so these are observations, n
 
 ---
 
-## Step 10c (Assignment 2, change 3): validator fixes and empty-reply recovery
+## Step 10c (Assignment 12, change 3): validator fixes and empty-reply recovery
 **What we did:** The baseline traces showed three problems that were mine, not the model's: (1) the validator rejected a `transition_s` value on the last exercise, which has no effect (not timed, not exported); this blocked E12b although it had reached 3.97 minutes; (2) the traces of E3a showed the same kind of error for `rest_s` on a one-set exercise ("rest 0 s is outside (15, 90)"); rest is only used between sets; (3) empty planner replies (7 in the baseline) were counted as failed validation and used up one of the 2 retries.
 
 **How it works:** `validate_plan` skips the transition check for the last item (`check_transition=False`); `validate_item` skips the rest check when `sets == 1`. In the agent, an empty reply is re-asked ("Your last reply was empty...") under its own budget of 2 per run (`MAX_EMPTY_REPLIES`), not counted as a validation retry; a third empty reply falls through to the normal failed-check path, so a model that only returns empties still ends in a safe failure. The count is recorded in the trace counters (`empty_replies`).
@@ -336,7 +336,7 @@ Live runs with the real model (one run per message, so these are observations, n
 
 ---
 
-## Step 10d (Assignment 2, change 4): duration convergence and smaller tool results
+## Step 10d (Assignment 12, change 4): duration convergence and smaller tool results
 **What we did:** The baseline and the step 3 re-run showed the time-window cases burning all their tool rounds: in E12b the planner changed the plan blindly (2.2, 6.33, 2.37, 2.88, 4.02 minutes against a 3.6 to 4.0 window) and hit the 8-round limit, and E8 used about 62k tokens. When a requested time is outside its window, `estimate_duration` and `check_plan` now also return `duration_help`: `gap_s` (seconds to add or remove to reach the middle of the window), `levers` (what one more or fewer set, +1 rep or +5 s, and +10 s of every transition or rest would change), and `ways_to_fit`, edits that code has already verified land inside the window with every value valid (first one edit, and if none works, two edits to different values; at most 3 suggestions, closest to the middle first). The validator error also states the gap. Search results no longer include `score` and `met` (the planner does not need them), and tool results use compact JSON. The planner prompt got two sentences describing `duration_help`.
 
 **How it works:** `plan_check.duration_help` and `plan_check.ways_to_fit` use `prescription.estimate_duration` and `validate_plan` only (pure arithmetic, no model). The model still decides what is in the workout and may ignore the suggestions; code only searches values it could try. The search takes about 0.03 s.
@@ -349,7 +349,7 @@ Live runs with the real model (one run per message, so these are observations, n
 
 ---
 
-## Step 10e (Assignment 2, side step): Gemini as an alternative chat model
+## Step 10e (Assignment 12, side step): Gemini as an alternative chat model
 **What we did:** The author added a Gemini API key to `.env` (variables `GEMINI_LLM_*`) and wanted to try it as the chat model. Added `LLM_PROVIDER` (`golem` default, or `gemini`) in `config.py`; it selects only the chat settings. Embeddings always stay on Golem (the stored vectors are EmbeddingGemma, so another embedding model would need a re-ingest). Added `check_gemini.py` (smoke test) and `ask_gemini.py` (send one prompt), a retry on HTTP 429 and 503 in `llm.chat`, and `chat_model.py`.
 
 **What went wrong and how it was fixed:** (1) The model named in `.env` (`gemini-4-hydrogen`) answered only 6 of 8 identical trivial calls, with 10 to 50 s per call, a 503 "high demand" and one reply with no content; `gemini-flash-latest` timed out. `gemini-3.1-flash-lite` passed chat, tool calling, JSON-only replies, and embeddings (3072 dimensions by default, 768 with `dimensions=768`). (2) The LangGraph planner failed on its second call with HTTP 400: "Function call is missing a thought_signature". Gemini 3 returns a signature at `tool_calls[i].extra_content.google.thought_signature` (on the first of parallel calls only) and requires it back, and LangChain's OpenAI client drops it. `GeminiChatOpenAI` keeps the field from each response and puts it back on the matching tool call of the next request; the documentation pages I could fetch confirmed the signature must be preserved but did not give this exact field layout, so it was taken from the real response. A dummy "skip validation" value exists but is discouraged, so it is not used. (3) The 2.5 models are closed to new keys (404). (4) A 429 rate-limit error ended E4 in `llm_error`; Gemini now uses 6 SDK retries (Golem keeps 2).
@@ -364,7 +364,7 @@ Live runs with the real model (one run per message, so these are observations, n
 
 ---
 
-## Step 10f (Assignment 2, change 2 revised): bench requirement from the exercise text
+## Step 10f (Assignment 12, change 2 revised): bench requirement from the exercise text
 **What we did:** The Gemini step showed an answer with "Dumbbell Bench Pull" for a user without a bench: its description says it is done on an incline bench, but it lacks RepDB's `requires_bench` tag. The data has 83 tagged exercises and 35 more that mention a bench in their name, description, or instructions. I read the 35 one by one: 29 need a bench (bench stretches, wrist curls seated on a bench, bench pull, dragon flag, and so on) and 6 do not ("bench or chair", "box or bench", "rather than a bench", "without setting up a bench", or a bench version mentioned only for comparison): `banded-seated-hip-abduction`, `box-squat`, `single-leg-box-squat`, `floor-kettlebell-pullover`, `plate-loaded-glute-drive`, `smith-machine-split-squat`. New rule `corpus.needs_bench`: tagged, or mentions a bench (word match), except those 6. 112 of 701 exercises now need a bench. Exercises with a special bench (preacher bench, hyperextension bench) are treated as needing a bench, the cautious direction (it can only remove variety).
 
 **How it works:** `corpus.metadata` adds the `requires_bench` tag from `needs_bench`, so the Chroma filter, the Python mirror, the moves export (`bench` in the equipment names), and the evaluation check all use one rule. Stored metadata was updated in place with `uv run python ingest.py --metadata-only` (no embedding calls; the vectors are built from the document text, which does not contain tags). The store now checks a `derived_rules` version in the collection metadata and refuses to open a stale store, so a changed rule cannot be silently skipped.
@@ -379,7 +379,7 @@ Live runs with the real model (one run per message, so these are observations, n
 
 ---
 
-## Step 10g (Assignment 2, change 5): knee and lower back injury areas
+## Step 10g (Assignment 12, change 5): knee and lower back injury areas
 **What we did:** Before adding areas, tested candidate muscle rules against the data. RepDB has safe tags only for the shoulder, knee, and lower back (`shoulder_safe` 312, `knee_safe` 363, `lower_back_safe` 330 exercises). Knee by the `quadriceps` muscle was tight (2 exercises with squat or lunge names pass avoid: a calf raise on a hack squat machine and a stretch). Lower back by the erector spinae alone leaked (bent-over rows pass, because RepDB does not list that muscle for them), so lower back "avoid" also requires the `lower_back_safe` tag. Wrist (forearm muscles: 626 allowed, still passing push-ups, planks, burpees, curls), ankle (calf and shin: still passing squats, lunges, burpees), elbow, hip, and neck had no tag and a muscle list that misses weight-bearing and impact, so they are not supported and fail safely. This replaces my earlier idea of a muscle-only avoid level for areas without a tag, which the data showed to be unsafe.
 
 **How it works:** `filters.INJURY_AREAS` is now a table of tag, muscles, and `avoid_needs_tag` per area; `where()` and `explain()` use it, and area words map through aliases ("lower back", "low back", "lumbar" become `lower_back`; "knees" becomes `knee`; "back" alone stays unsupported). Notes show area names with spaces. The safe-failure message now lists shoulder, knee, and lower back. The evaluation's `check_injury` states the three rules again on its own (not imported from filters), so a wrong rule or a wrong Chroma-versus-Python mirror shows up. New synthetic profile `jordan` (wrist injury). Eval cases: E15 now uses `jordan` (wrist, from the profile) and E15b adds a wrist injury from the message; new E16a (knee go easy), E16b (knee avoid, riley's profile), E17a (lower back go easy), E17b (lower back avoid, upper body).
@@ -394,7 +394,7 @@ Live runs with the real model (one run per message, so these are observations, n
 
 ---
 
-## Step 10h (Assignment 2, reliability): time limit and live progress
+## Step 10h (Assignment 12, reliability): time limit and live progress
 **What we did:** The author ran `chat.py --provider gemini --user riley "give me a 15 minute lower body workout"` and it appeared stuck. I could not reproduce it (the same command finished in 18 s, and the author's other recent riley runs finished normally); a run that hangs never writes its trace, so there was no recorded evidence. The code showed three ways to wait silently: each model call could wait up to 120 s per attempt, Gemini retried 429 and 503 errors up to 6 times, and `chat.py` printed nothing until the end. Also, the agent limited tool rounds and tokens but not total time, which weakens the "every run ends within its limits" criterion.
 
 **How it works:** A wall-clock limit of 180 s per run (`MAX_RUN_SECONDS`) is checked before each planner call and ends in a new safe failure, `time_limit`, with a message that the service may be busy. Each planner call's own timeout is the time left, between 10 and 60 s; Gemini retries 3 times (was 6); the understand and embedding calls time out at 60 s (was 120). `run_agent` takes an optional `on_event` callback that receives each trace event as it happens (a broken callback cannot break a run), and `chat.py` prints a one-line status for each step to stderr, so `--json` output stays clean.
@@ -407,7 +407,7 @@ Live runs with the real model (one run per message, so these are observations, n
 
 ---
 
-## Step 10i (Assignment 2, reliability): a planner that keeps searching (case E16c)
+## Step 10i (Assignment 12, reliability): a planner that keeps searching (case E16c)
 **What we did:** The author pasted a Golem run of `chat.py --provider golem --user riley "give me a 15 minute lower body workout"` that ended in a safe failure: all 8 tool rounds were searches and no plan was ever drafted. Reading the trace: riley's knee is set to avoid, which (correctly) removes squats and lunges, but the planner kept searching for "squat", "lunges", "squat kettlebell", "squat dumbbell"; each search returned mostly the same glute bridges, clamshells, calf raises, and stretches. Gemini did not loop on the same request, Gemma did. It was added as case E16c (knee avoid, lower body, 15 minutes, requires an answer in the 13.5 to 15 minute window).
 
 **What we measured first:** On the code before this fix, E16c failed 3 of 3 (all at the tool-round limit; `a2-step5b-before-fix`).
@@ -424,7 +424,7 @@ Live runs with the real model (one run per message, so these are observations, n
 
 ---
 
-## Step 10j (Assignment 2, change 6): reported abilities and feedback (E11)
+## Step 10j (Assignment 12, change 6): reported abilities and feedback (E11)
 **What we did:** The agent now remembers what a user can do and adjusts the next workout. A user can report a maximum ("I managed 4 push-ups", "I held a plank for 20 seconds") or a verdict ("6 push-ups was too easy", "10 was too hard"). Before this step, `test_results` in the profile was only shown to the planner as text and nothing was enforced or remembered. The design questions (the numbers, a hard cap, a gitignored JSON store, reps and holds for named exercises only) were proposed to the author, who said to continue without changing them; they are recorded in `docs/SOURCES.md` section 5 as starting guesses to tune.
 
 **How it works:** `ability.py` (pure arithmetic): the newest report per exercise sets a range; a maximum below 8 reps gives max+1 to max+2 (4 becomes 5 to 6), too easy at r gives r+2 to r+4, too hard at r gives r-3 to r-1 (never below 3); holds use seconds with their own numbers; a maximum of 8 reps or 30 s or more needs no cap; a verdict with no number builds on the range before it. `feedback.py`: a `FeedbackStore` interface with a JSON-file version (`state/feedback/<user>.json`, gitignored, written atomically, the 200 newest reports, a damaged file counts as no history) and an in-memory version for tests and evaluation runs. `understand` extracts `feedback` mentions and has a new `feedback` intent. The agent resolves exercise names by exact match (case, hyphens, and plurals ignored; ambiguous or unknown names are refused and reported), converts a "maximum reps" report on a static hold to seconds, rejects hold times for non-holds, stores the reports, and tells the user what it noted. Workout requests get the ranges in the planner's context, and both the planner's `check_plan` tool and the final validation enforce them with an exact message. A feedback-only message gets a reply from code and no planner call. New synthetic profile `morgan` (no test results) for tests.
@@ -443,7 +443,7 @@ Live runs with the real model (one run per message, so these are observations, n
 
 ---
 
-## Step 10k (Assignment 2, steps 7 and 8): full re-run on two models, rate-limit fixes, documentation, report draft
+## Step 10k (Assignment 12, steps 7 and 8): full re-run on two models, rate-limit fixes, documentation, report draft
 **What we did:** (1) Moved the default/harder/easier group (E9a to c) to the profile `morgan`: it ran on Alex, whose profile lists 4 push-ups, which contradicts "8 to 12 reps at default" once abilities are enforced (the E9a case-design flaw from the baseline); committed as `6d5f9d1`. (2) Ran the full 30-case suite: Gemma on Golem, 3 repetitions (90 runs); Gemini (`gemini-3.1-flash-lite`), 1 repetition (30 runs). (3) The first Gemini run lost 7 of 30 cases (E9a, E9b, E9c, E12a, E11a, E11b, E15b) to `safe_failure:llm_error` with 0 tokens. The traces showed `HTTP Error 429: Too Many Requests`; a direct test returned the cause: the free tier error says `limit: 15` requests (the text I saw was cut off before the period; I take it to be per minute, and spacing the calls ended the errors), and one agent run makes 6 to 8 calls within seconds. Fixed: `throttle.py` spaces calls at least 4.5 s apart for Gemini (shared by the understand call and the planner calls; Golem has no throttle), a 429 now waits for the server's `Retry-After` or 15, 30, 45 s, and `llm.chat` retries up to 3 times. (4) A second Gemini attempt hit `TimeoutError: The read operation timed out` in the understand step (60 s timeout, and timeouts were not retried), so that run was stopped (its partial files were deleted), timeouts and connection errors were made retryable, and the suite was restarted. (5) Rewrote `docs/ARCHITECTURE.md` (feedback route, constraint set, second provider, feedback store, a table of every stop limit), re-rendered the diagrams (the first version was too wide to read at page width; the dashed boxes were merged and the exercise-question route now goes to refuse, which is what the code does), rewrote the README (it had a paragraph in the wrong section), updated `.env.example`, added section 13 to `docs/SCOPE.md`, added `--provider` to `run_eval.py`, and drafted `report/assignment12-report.md`.
 
 **Results (real):** Gemma on Golem, 90 runs: all checks passed in 90 of 90; 66 produced a workout (66 of 66 with valid citations and values in bounds); the other 24 were the 6 expected `unsupported_injury` safe failures plus refusals and feedback-only replies as the cases expect. Compared with the baseline on the same 19 case ids (57 runs each): all checks passed 34 to 57, outcome as expected 47 to 57, workout runs stopped at a limit 10 to 0, tokens per run 30,326 to 22,288, median answered run 37,397 to 32,830 tokens and 15.6 to 13.2 s. In those 90 runs the code-side controls fired: 4 runs needed a validation retry (a missed time window, a missing main block, broken JSON), 5 had an empty reply re-asked, 3 received the budget reminder, 33 used the duration help; 24 of 30 cases gave identical output on all three repetitions. E9 ordering (harder > default > easier in work) 3 of 3 repetitions (was not evaluable in the baseline). Gemini, second run: no rate-limit errors, 30 of 30 outcomes as expected, 29 of 30 passed every check (22 workouts, 2 expected safe failures); the one miss is E11b: the plan left out the push-ups the user asked for ("includes push-ups"), the agent's validation passed it (`check_plan` ok), and the independent check reported "push-up is not in the plan". Median answered run 25,342 tokens and 43 s (the time includes the 4.5 s spacing).
@@ -459,10 +459,10 @@ Live runs with the real model (one run per message, so these are observations, n
 
 ---
 
-## Step 10l (Assignment 2, late changes): longer workouts, set order, feedback in sets
+## Step 10l (Assignment 12, late changes): longer workouts, set order, feedback in sets
 **What we did:** Fixes from manual use after the evaluated run. (1) Duration window widened to 85 to 100% (target 95%), 3 extra rounds after a failed validation, planner steered to `check_plan`, repeated identical tool calls answered with a reminder. (2) Hard maximum of 60 minutes (refusal `duration_too_long`). (3) `change_exercise_count` in the duration help, and round and token limits that grow with the request (`run_limits`: 12 rounds, 120,000 tokens at 60 minutes). (4) Sets are arranged as circuits or supersets (or as the user asks) in the output only. (5) Feedback such as "I only did 2 sets" or "20 out of the 30" becomes reps per set using the stored last plan. (6) Warm-up prompt fix. (7) New profile `tester`, cases E18a to d, and the evaluation round check scaled for long cases.
 
-**How it works:** see section 6b of the Assignment 2 report; code in `plan_check.py`, `agent.py`, `workout_json.py`, `feedback.py`, `understand.py`, `prompts.py`.
+**How it works:** see section 6b of the Assignment 12 report; code in `plan_check.py`, `agent.py`, `workout_json.py`, `feedback.py`, `understand.py`, `prompts.py`.
 
 **How it was tested (real results):** 231 unit tests pass. Live Golem run, 1 repetition of 34 cases (`eval/results/20261118-155808-a2-late-fixes-golem.md`): 32 of 34 passed. E18a and E18b (45 and 60 minutes) passed; E18c and E18d were refused as expected. E4 failed with `safe_failure:tool_limit` (it passed 3 of 3 earlier; cause not found) and E11e missed the evaluation's old 13.5 minute lower bound at 13.30. Manual traces before the final fix: 60 minute requests failed at the tool limit and then the token limit; the final fix was not rerun by hand, only through E18b.
 

@@ -1,6 +1,6 @@
 # Architecture
 
-Dashed boxes are planned for Assignment 3 or later; everything else is built (Assignment 1 proof of concept plus the Assignment 2 changes). The model never makes a safety decision: it reads the request and picks exercises, and code applies the limits.
+Dashed boxes are planned for Assignment 13 or later; everything else is built (Assignment 11 proof of concept plus the Assignment 12 changes). The model never makes a safety decision: it reads the request and picks exercises, and code applies the limits.
 
 ## 1. Agent workflow (LangGraph)
 
@@ -33,7 +33,7 @@ flowchart TD
     refuse --> finish
     safefail --> finish
 
-    later["planned for Assignment 3:<br/>history and memory, goal presets,<br/>date sensor, answer step"]:::later -.-> constraints
+    later["planned for Assignment 13:<br/>history and memory, goal presets,<br/>date sensor, answer step"]:::later -.-> constraints
 
     classDef later stroke-dasharray: 5 5
 ```

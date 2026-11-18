@@ -5,7 +5,7 @@ A RAG-based personal-trainer agent: given equipment, target body area, goal, and
 > **Not medical advice.** Exercise content is informational. Consult a physician before starting any exercise program.
 
 ## Status
-Assignment 2 iteration of the proof of concept. A synthetic profile and a free-text request go in; a validated, cited workout (or a refusal, a feedback receipt, or a safe failure) comes out, with a trace for every run. See [docs/SCOPE.md](docs/SCOPE.md) (problem, scope, success criteria, and the revisions after Assignment 2), [docs/SOURCES.md](docs/SOURCES.md) (sources and the design decisions built on them), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (workflow, trust boundaries, stop limits), and [LOG.md](LOG.md) (step-by-step progress and test results).
+Assignment 12 iteration of the proof of concept. A synthetic profile and a free-text request go in; a validated, cited workout (or a refusal, a feedback receipt, or a safe failure) comes out, with a trace for every run. See [docs/SCOPE.md](docs/SCOPE.md) (problem, scope, success criteria, and the revisions after Assignment 12), [docs/SOURCES.md](docs/SOURCES.md) (sources and the design decisions built on them), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (workflow, trust boundaries, stop limits), and [LOG.md](LOG.md) (step-by-step progress and test results).
 
 ## Architecture in brief
 `understand` (the model reads the message) → code builds the constraints (owned equipment, bench rule, body area, injury filter, difficulty guard, ability ranges) → `plan` (the model searches, drafts, and checks with five tools) → `validate` (code re-checks every rule) → respond. A message that only reports what the user can do is recorded by code and answered without the planner. Out-of-scope requests are refused, and a run that hits a limit (8 tool rounds, 60,000 tokens, 180 seconds, 2 validation retries) ends with an explanation and never an unchecked workout. Diagrams and the full limit table are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -61,7 +61,7 @@ uv run python run_eval.py --provider gemini --reps 1 --label my-gemini   # same 
 uv run python report/render_diagrams.py                # only if docs/ARCHITECTURE.md changes (needs Chrome and internet)
 uv run python report/build_report.py report/assignment12-report.md report/assignment12-report.pdf
 ```
-Builds a PDF from Markdown with headless Chrome, then checks that it is tagged and has a title, a language, headings, table tags, and alt text for figures. The Assignment 1 report is `report/assignment11-report.md`.
+Builds a PDF from Markdown with headless Chrome, then checks that it is tagged and has a title, a language, headings, table tags, and alt text for figures. The Assignment 11 report is `report/assignment11-report.md`.
 
 ## Exporting the moves for the workout app
 ```sh

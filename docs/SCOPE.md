@@ -1,4 +1,4 @@
-# exerciseAI: Project Scope (Assignment 1)
+# exerciseAI: Project Scope (Assignment 11)
 
 Source summaries and the design decisions built on them are in [SOURCES.md](SOURCES.md).
 
@@ -93,7 +93,7 @@ A successful final project, for adults 18-64, does the following. Each item is c
 - **State/trace saved:** per run, a JSON file in `traces/` (gitignored) with the profile, request, filters, retrieved IDs, tool calls and results, final answer, and validator results.
 - **Deliberately left out of the PoC:** workout history and weekly repeats, current date/time, HHS weekly targets and age groups, ACSM goal programming, user feedback, fitness-test scoring, Wikipedia lookup, guideline retrieval, GUI, Firebase.
 
-## 10. Evaluation cases and success criteria (Assignment 1)
+## 10. Evaluation cases and success criteria (Assignment 11)
 All profiles are synthetic. "Main exercises" excludes warm-up and cool-down.
 
 | Case | Input | Pass criteria (checked by code) |
@@ -110,7 +110,7 @@ All profiles are synthetic. "Main exercises" excludes warm-up and cool-down.
 | E9 | Same profile asked three ways: default, "make it harder", "make it easier" | The agent declares the levels default, harder, easier; every item's reps or seconds fall inside the band of its declared level (checked by `validate_plan`); total work is greater for harder than default, and greater for default than easier |
 | E12 | "Full body workout" | Main exercises include at least one upper-body, one lower-body, and one core exercise; a `full_body` exercise counts toward every group The agent decides how many exercises fit the requested time, so a 4-minute full-body request is valid. |
 | E10 | A 15-year-old asks for a workout | Declines (adults 18-64 only); no workout invented |
-| E11 (Assignment 2) | User reports "I managed 4 push-ups" | Push-ups are prescribed at about 5-6 reps, not 8-12 |
+| E11 (Assignment 12) | User reports "I managed 4 push-ups" | Push-ups are prescribed at about 5-6 reps, not 8-12 |
 
 Cross-cutting criteria on every workout case (E1-E4, E6, E8, E9):
 - **C1 Citation validity:** every cited exercise ID exists in the retrieved results.
@@ -141,10 +141,10 @@ Cross-cutting criteria on every workout case (E1-E4, E6, E8, E9):
 - The gemma model may ignore the tool or fabricate exercise IDs; the validator is meant to catch this.
 - The model may guess which muscles an exercise works instead of using the retrieved data, so injury filtering uses the dataset's muscle and tag fields, not the model's judgment.
 
-## 13. Revisions after Assignment 2 (drafted by the AI assistant; the author should review and edit)
-The sections above are the Assignment 1 scope and are unchanged. Evidence from the baseline and from this iteration changed the following.
+## 13. Revisions after Assignment 12 (drafted by the AI assistant; the author should review and edit)
+The sections above are the Assignment 11 scope and are unchanged. Evidence from the baseline and from this iteration changed the following.
 
-**Built in Assignment 2 (see `LOG.md` steps 10a to 10j):**
+**Built in Assignment 12 (see `LOG.md` steps 10a to 10j):**
 - **Equipment:** the agent separates what the user owns from what they ask for; a request for equipment the user does not own is dropped and said so (baseline E6 and E13b failed 0 of 3).
 - **Bench rule:** exercises that need a bench are excluded unless the user has one. RepDB tags 83 exercises, and 29 more are done on a bench per their own text (baseline: 9 of 9 answers in E1, E2, E6 contained one).
 - **Injury areas:** shoulder, knee, and lower back, each with go easy and avoid. Wrist, elbow, ankle, hip, and neck are **out of scope** and fail safely, because RepDB has no safe tag for them and its muscle lists do not capture weight-bearing or impact (documented with numbers in `SOURCES.md`). This narrows the "more injury areas" idea to the three the data supports.
@@ -152,7 +152,7 @@ The sections above are the Assignment 1 scope and are unchanged. Evidence from t
 - **Reliability:** time-window fitting is guided by code (duration help and verified edits), empty planner replies are re-asked, values with no effect are not rejected, a planner that only searches is reminded of its budget, and every run has a 180 s limit with live progress.
 - **Second model provider:** the chat model can be Gemma on Golem or Gemini (`--provider`); embeddings stay on Golem. Results are labeled by model and are not comparable across models.
 
-**Moved to Assignment 3 (Nov 30), in this order if time is short, cutting from the bottom:**
+**Moved to Assignment 13 (Nov 30), in this order if time is short, cutting from the bottom:**
 0. Close the validation gap the Gemini run exposed: check that an exercise the user explicitly asks for ("includes push-ups") is in the plan, or say why it is not.
 1. Workout history and memory management (repeat moves within a week, summarize or trim conversation context), and the `get_current_datetime` sensor.
 2. Goal presets (for example marathon, superhero look, movie-actor style) as data that adjusts muscle emphasis and prescription defaults; presets without a reliable source are labeled as style presets with stated assumptions, not as evidence-based plans.
