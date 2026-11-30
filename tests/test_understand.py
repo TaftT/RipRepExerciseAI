@@ -5,7 +5,7 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from exerciseai import corpus
+from exerciseai import corpus, prompts
 from exerciseai.filters import UnsupportedInjury
 from exerciseai.llm import LLMResult
 from exerciseai.profile import Profile, load_profile
@@ -87,6 +87,13 @@ def test_message_overrides_profile_injuries():
     assert added.constraints.injuries[0].area == "shoulder"
     kept = build_constraints(sam, Understanding(intent="workout"), known())
     assert kept.constraints.injuries[0].level == "go_easy"
+
+
+def test_diagnosis_question_adds_a_fixed_note_and_keeps_the_workout():
+    asked = build_constraints(profile(), Understanding(intent="workout", asks_diagnosis=True), known())
+    assert asked.notes[0] == prompts.DIAGNOSIS_NOTE
+    plain = build_constraints(profile(), Understanding(intent="workout"), known())
+    assert prompts.DIAGNOSIS_NOTE not in plain.notes
 
 
 def test_unsupported_injury_in_message_fails_safely():

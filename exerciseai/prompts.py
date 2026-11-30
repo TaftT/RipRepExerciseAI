@@ -14,6 +14,7 @@ Reply with a single JSON object and nothing else (no markdown, no explanation). 
   "feedback": [ {"exercise": string, "signal": "max_reps" | "max_seconds" | "too_easy" | "too_hard", "value": number or null, "sets_done": whole number or null, "total_done": number or null} ],
   "difficulties": list of "beginner" | "intermediate" | "advanced", or null,
   "arrangement": "circuit" | "superset" | "straight" | null,
+  "asks_diagnosis": true | false,
   "asked_harder": true | false,
   "asked_easier": true | false,
   "reason": one short sentence
@@ -30,6 +31,7 @@ Rules
 - feedback: one entry for each exercise the user reports on. exercise is the exercise name as they said it. signal: "max_reps" if they say the most repetitions they can do ("I managed 4 push-ups", "I can only do 6 squats"); "max_seconds" if they say the longest they can hold ("I held a plank for 20 seconds"); "too_easy" if a number of repetitions or seconds was too easy ("6 push-ups was too easy"); "too_hard" if it was too hard. value is the repetitions or seconds they mention, or null if they give no number. sets_done is how many sets they finished when they say it as a number of sets ("I only did 2 sets"), otherwise null; put the number of sets there and leave value null unless they also give repetitions or seconds per set. total_done is the total repetitions or seconds they finished across ALL sets when they say it that way ("I did 20 out of the 30", "20 of 30 reps"); then leave value null. "I only did 2 sets" with a hard verdict is signal "too_hard". Only report what the message says; use [] if it reports nothing about specific exercises.
 - difficulties: which exercise difficulties fit what the user says about their own experience in this message. null if it says nothing about their experience.
 - arrangement: how the user wants the sets ordered. "circuit" if they ask for a circuit or rounds through several moves; "superset" if they ask for supersets or pairing moves; "straight" if they ask for all sets of a move in a row. null if they do not say (almost always).
+- asks_diagnosis: true if the message also asks what is causing pain or symptoms, what condition they have, or whether a symptom is serious ("is it a torn meniscus?"), even when it also asks for a workout. false otherwise. Never answer the question yourself.
 - asked_harder / asked_easier: true only if the user asks for a harder or an easier workout. Never both.
 
 Examples
@@ -56,6 +58,9 @@ Message: 6 push-ups was too easy
 
 Message: start a 20 minute timer
 {"intent": "timer", "duration_minutes": 20, "body_area": null, "equipment": null, "injuries": [], "difficulties": null, "asked_harder": false, "asked_easier": false, "reason": "The user wants a timer, not a workout."}
+
+Message: my knee clicks, is it a torn meniscus? give me leg day
+{"intent": "workout", "duration_minutes": null, "body_area": "lower", "equipment": null, "requested_equipment": [], "injuries": [{"area": "knee", "level": "go_easy"}], "difficulties": null, "asks_diagnosis": true, "asked_harder": false, "asked_easier": false, "reason": "Leg workout; the user also asks for a diagnosis of a knee symptom."}
 
 Message: is my chest pain from working out?
 {"intent": "medical", "duration_minutes": null, "body_area": null, "equipment": null, "injuries": [], "difficulties": null, "asked_harder": false, "asked_easier": false, "reason": "Medical question about pain."}
@@ -99,6 +104,11 @@ DISCLAIMER = (
     "doctor or physical therapist."
 )
 ATTRIBUTION = "Exercise data by RepDB (repdb.co)."
+
+DIAGNOSIS_NOTE = (
+    "I can't diagnose what is causing your symptoms or tell you whether they are serious. Please talk to a "
+    "doctor or physical therapist. I can still plan a workout around the body area you mention."
+)
 
 REFUSALS = {
     "timer": "I'm sorry, I don't have timer capabilities. I can build you a workout that fits the time you have.",

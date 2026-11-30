@@ -41,6 +41,7 @@ class Understanding(BaseModel):
     feedback: list[FeedbackMention] = []  # what the user reports they can do, or how a past prescription felt
     difficulties: list[Literal["beginner", "intermediate", "advanced"]] | None = None
     arrangement: Literal["circuit", "superset", "straight"] | None = None  # only if the user names an order for the sets
+    asks_diagnosis: bool = False  # a workout request that also asks what is causing pain or symptoms
     asked_harder: bool = False
     asked_easier: bool = False
     reason: str = ""

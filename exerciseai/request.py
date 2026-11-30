@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from . import prompts
 from .filters import Constraints, Injury, area_name, equipment_values, make_constraints, make_injury, normalize_area
 from .profile import Profile
 from .understand import Understanding
@@ -24,7 +25,7 @@ class Resolved:
 
 
 def build_constraints(profile: Profile, understood: Understanding, known_equipment: set[str]) -> Resolved:
-    notes: list[str] = []
+    notes: list[str] = [prompts.DIAGNOSIS_NOTE] if understood.asks_diagnosis else []
 
     levels = {normalize_area(i.area): i.level for i in profile.injuries}
     for mention in understood.injuries:
