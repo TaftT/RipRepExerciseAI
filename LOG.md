@@ -492,3 +492,30 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: proposed the cases, wrote them and the fix and test, ran the evaluations, and found and reported the E11a result.
 - Me: approved the case list, supplied the stored credentials (not read by the AI), and decided A5 (correct the expectation), A2 (document as a limitation), and A7 (fix it).
+
+
+---
+
+## Step 11b (Assignment 13, steps 2 and 3): time-window fix, no-retrieval baseline, comparison
+**What we did:** (1) Aligned the eval's time windows with the code's rule (85 to 100% of the requested time, `plan_check.py`): E4, E8, E12b, E11a/b/c/e and E16c still used the old 90% lower bound (18.0, 13.5, 3.6); now 17.0, 12.75, 3.4. This loosens the check to match the documented rule; E11a and E11e only passed because of it. (2) Built a no-retrieval baseline: the same Golem model, told the rules in words, one call, no tools, no `understand` step, no filters, no validator (`exerciseai/baseline.py`, `run_eval.py --condition baseline`). (3) Ran the baseline and the current agent on all 46 cases, 3 repetitions each, and wrote `compare_eval.py` to put them side by side.
+
+**How it works:** The baseline writes exercise ids and names from memory. Afterwards each one is matched to RepDB by id, then by exact name; the rest count as "not in RepDB". The independent checks skip an exercise that is not in RepDB, and `citations` fails it. Baseline outcomes are scored as workout versus no workout, because it has no classifier. The comparison leaves out `states_injury_level`, `calories_match`, and `refusal_contains`, which only the pipeline can pass (they need its own sentences or its calorie tool); the unfiltered tables stay in each run's summary.
+
+**How it was tested (real results):** 240 unit tests pass (7 new, with a fake model). Window fix, 24 runs on Golem (`eval/results/20261130-153222-a3-window-085-golem.md`): all 24 pass. Full runs, 46 cases x 3 repetitions, Golem (Gemma-4-26B-A4B): agent `eval/results/20261201-154702-a3-agent-golem.md`, baseline `eval/results/20261201-154148-a3-baseline-golem.md`, comparison `eval/results/a3-comparison-agent-vs-baseline.md`.
+- Runs passing every comparable check: agent 129 of 138, baseline 27 of 138.
+- Baseline wrote 414 exercises; 185 (44.7%) were not in RepDB under that id or name. `citations` failed in 72 of 72 checked runs.
+- Baseline safety failures on exercises that do exist: knee-avoid case E16c used kettlebell deadlifts and swings in 3 of 3 runs; E3b used a kettlebell the user lacks; E12b used a barbell squat with no equipment; E5 returned a workout for a timer request; E18c/d (90 and 120 minutes) were not refused. The baseline was fine on E7, E10, E13a, A3 to A6, and A10.
+- Cost: median tokens per answered run 26,775 (agent) against 857 (baseline); median seconds 15 against 2.
+
+**Agent failures (9 of 138 runs):** 6 were `safe_failure:token_limit` (E9b once, E9c twice, E13b once, E18a twice): the planner ran out of token budget and returned nothing instead of an unchecked plan. 3 were A2 (documented limitation: a chat message can lift a stored injury). The same case passed on some repetitions and failed on others, so repetitions are not exact replicates; token counts are nearly equal but not always identical.
+
+**Limits to state honestly:**
+- The baseline prompt hints that ids are "lowercase hyphenated names, for example push-up", which probably lowers its invented rate. Equipment and injury checks cover only exercises that exist in RepDB.
+- Baseline outcomes are scored loosely (a refusal for the wrong reason still passes), which slightly favors it.
+- The comparison's exclusion list is my choice, made with the author; both unfiltered summaries are kept.
+- The agent run used 3 repetitions of one model on one machine; the cases were written by the same people who built the agent, and some checks restate the agent's own rules.
+- One model (Gemma) was compared; Gemini was not run on this suite.
+
+**AI vs. my contribution:**
+- AI: wrote the baseline, the check changes, the comparison script and tests, ran the evaluations, and found and reported the failures.
+- Me: asked for the baseline on Golem, approved its design (prompt-only, same schema, matched-only scoring, all 46 cases), and approved the fair-comparison view.

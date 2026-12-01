@@ -16,6 +16,7 @@ if "--provider" in sys.argv[:-1]:  # must be set before exerciseai.config is fir
 
 from exerciseai import config
 from exerciseai.agent import run_agent
+from exerciseai.baseline import run_baseline
 from exerciseai.feedback import MemoryFeedbackStore
 from exerciseai.eval_report import record_of, summarize
 from exerciseai.evaluation import RunData
@@ -34,6 +35,7 @@ def main() -> None:
     parser.add_argument("--reps", type=int, default=3)
     parser.add_argument("--only", help="comma-separated case ids, e.g. E1,E5")
     parser.add_argument("--provider", choices=["golem", "gemini"], help="chat model provider (default: LLM_PROVIDER in .env, else golem)")
+    parser.add_argument("--condition", choices=["agent", "baseline"], default="agent", help="baseline: same model, no retrieval, tools, filters, or validator")
     parser.add_argument("--label", default="baseline")
     parser.add_argument("--resummarize", type=Path, help="rebuild the summary from an existing eval/runs/<dir>/records.json without running anything")
     parser.add_argument("--commit", help="with --resummarize: the code version the runs used")
@@ -62,13 +64,19 @@ def main() -> None:
     for rep in range(1, args.reps + 1):
         for case in cases:
             try:
-                store = MemoryFeedbackStore()  # one per run: reports never leak between runs or into a real user's file
-                for earlier in case.get("before", []):  # messages sent first in the same conversation (not evaluated)
-                    run_agent(case["profile"], earlier, feedback_store=store)
-                result = run_agent(case["profile"], case["message"], feedback_store=store)
-                trace = json.loads(result.trace_path.read_text(encoding="utf-8"))
-                run = RunData(case, result.outcome, result.answer, result.to_json(), trace["counters"], profile_id=case["profile"])
-                record = record_of(case, rep, run, result.total_tokens, result.seconds, str(result.trace_path))
+                if args.condition == "baseline":
+                    result = run_baseline(case["profile"], case["message"], case.get("before", []))
+                    run = RunData(case, result.outcome, result.answer, result.to_json(), {"tool_rounds": 0, "tool_calls": 0, "retries": 0},
+                                  profile_id=case["profile"], extra={"condition": "baseline", "claims": result.claims})
+                    record = record_of(case, rep, run, result.total_tokens, result.seconds, "")
+                else:
+                    store = MemoryFeedbackStore()  # one per run: reports never leak between runs or into a real user's file
+                    for earlier in case.get("before", []):  # messages sent first in the same conversation (not evaluated)
+                        run_agent(case["profile"], earlier, feedback_store=store)
+                    result = run_agent(case["profile"], case["message"], feedback_store=store)
+                    trace = json.loads(result.trace_path.read_text(encoding="utf-8"))
+                    run = RunData(case, result.outcome, result.answer, result.to_json(), trace["counters"], profile_id=case["profile"])
+                    record = record_of(case, rep, run, result.total_tokens, result.seconds, str(result.trace_path))
                 (run_dir / f"{case['id']}-rep{rep}.json").write_text(
                     json.dumps({"record": record, "document": run.document, "answer": result.answer}, ensure_ascii=False, indent=1),
                     encoding="utf-8",

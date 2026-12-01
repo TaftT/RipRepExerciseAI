@@ -77,6 +77,7 @@ def record_of(case: dict, rep: int, run: RunData, tokens: int, seconds: float, t
         "retries": run.counters.get("retries"), "tokens": tokens, "seconds": seconds, "trace": trace,
         "work_seconds": total_work_seconds(run.document) if answered else None,
         "minutes": round(total_seconds(run.document) / 60, 2) if answered else None,
+        **({"claims": run.extra["claims"]} if run.extra.get("claims") else {}),
     }
 
 
@@ -157,7 +158,17 @@ def summarize(records: list[dict], cases: list[dict], meta: dict) -> str:
         f"median tokens {_median([r['tokens'] for r in answered])}, median seconds {_median([r['seconds'] for r in answered])}",
         f"- All runs: {sum(r['tokens'] for r in records):,} tokens in total",
     ]
-    lines += trace_findings(records)
+    if any("claims" in r for r in records):
+        claimed = sum(r.get("claims", {}).get("claimed", 0) for r in records)
+        parts = {k: sum(r.get("claims", {}).get(k, 0) for r in records) for k in ("by_id", "by_name", "unmatched", "malformed")}
+        lines += ["", "## Baseline: what the model wrote versus RepDB", "",
+                  f"- Exercises written: {claimed}. Matched by id: {parts['by_id']}. Matched only by name: {parts['by_name']}. "
+                  f"Not in RepDB under that id or name: {parts['unmatched']} ({parts['unmatched'] / claimed:.1%} of written)." if claimed else "- No exercises were written.",
+                  f"- Items with no usable reps or seconds, dropped: {parts['malformed']}",
+                  "- Outcome is scored as workout versus no workout (the baseline has no classifier); exercises not in RepDB fail `citations` "
+                  "and are skipped by the other content checks, so those checks cover only exercises that exist."]
+    else:
+        lines += trace_findings(records)
     lines += ["", "## Failed checks (first examples)", ""]
     shown: dict[str, int] = {}
     for r in records:

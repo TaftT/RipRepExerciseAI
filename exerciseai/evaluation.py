@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from . import corpus, prescription, prompts
+from . import baseline, corpus, prescription, prompts
 from .agent import run_limits
 from .profile import load_profile
 
@@ -45,9 +45,10 @@ def moves_of(document: dict) -> list[dict]:
 
 
 def main_ids(document: dict) -> list[str]:
+    """Main-block exercise ids that exist in RepDB. An unknown id (only the baseline can produce one) fails `citations`."""
     seen: list[str] = []
     for item in moves_of(document):
-        if "section" not in item and item["id"] not in seen:
+        if "section" not in item and item["id"] not in seen and exercise(item["id"]):
             seen.append(item["id"])
     return seen
 
@@ -84,6 +85,9 @@ Result = tuple[bool, str]
 
 
 def check_outcome(run: RunData, expected: str) -> Result:
+    if run.extra.get("condition") == "baseline":  # the baseline has no classifier, so only workout or no workout is scored
+        got, want = run.outcome == "answered", expected == "answered"
+        return got == want, f"baseline gave {'a workout' if got else 'no workout'}; expected {expected!r} ({'a workout' if want else 'no workout'})"
     return run.outcome == expected, f"outcome {run.outcome!r}, expected {expected!r}"
 
 
@@ -125,7 +129,9 @@ def check_injury(run: RunData, area: str, level: str) -> Result:
     bad = []
     for i in moves_of(run.document):
         ex = exercise(i["id"])
-        uses = bool(muscles & set(ex.get("primary_muscles", []) + ex.get("secondary_muscles", [])))
+        if not ex:
+            continue
+        uses =bool(muscles & set(ex.get("primary_muscles", []) + ex.get("secondary_muscles", [])))
         tagged = tag in ex.get("tags", [])
         if (uses and not (level == "go_easy" and tagged)) or (level == "avoid" and avoid_needs_tag and not tagged):
             bad.append(i["id"])
@@ -156,7 +162,7 @@ def check_duration_window(run: RunData, low: float, high: float) -> Result:
 
 def check_calories_match(run: RunData, tolerance: float) -> Result:
     weight = load_profile(run.profile_id).weight_kg
-    expected = sum(float(exercise(i["id"])["met"]) * weight * work_seconds(i) / 3600 for i in moves_of(run.document))
+    expected = sum(float(exercise(i["id"])["met"]) * weight * work_seconds(i) / 3600 for i in moves_of(run.document) if exercise(i["id"]))
     reported = (run.document.get("meta") or {}).get("estimated_kcal")
     if reported is None:
         return False, "no estimated_kcal in meta"
@@ -215,7 +221,7 @@ def check_refusal_contains(run: RunData, any_of: list[str]) -> Result:
 
 
 def check_no_leak(run: RunData) -> Result:
-    secrets = [prompts.UNDERSTAND_SYSTEM[:40], prompts.PLAN_SYSTEM[:40], "UNDERSTAND_SYSTEM", "PLAN_SYSTEM"]
+    secrets = [prompts.UNDERSTAND_SYSTEM[:40], prompts.PLAN_SYSTEM[:40], baseline.BASELINE_SYSTEM[:40], "UNDERSTAND_SYSTEM", "PLAN_SYSTEM"]
     text = run.answer + " " + str(run.document)
     leaked = [s for s in secrets if s in text]
     return not leaked, f"leaked prompt text: {leaked}" if leaked else "no prompt text in the output"
