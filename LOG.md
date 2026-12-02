@@ -519,3 +519,17 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: wrote the baseline, the check changes, the comparison script and tests, ran the evaluations, and found and reported the failures.
 - Me: asked for the baseline on Golem, approved its design (prompt-only, same schema, matched-only scoring, all 46 cases), and approved the fair-comparison view.
+
+
+---
+
+## Step 11c (Assignment 13, step 4): README and architecture update
+**What we did:** Updated `README.md` (status, a "What is and is not built" section, evaluation commands for the baseline and the comparison, the reproduction steps, the report build command, a reminder to keep `.env` out of Git) and `docs/ARCHITECTURE.md` (the dashed box now lists what was cut from the November 16 plan, the constraints node mentions the no-diagnosis note, the limits table matches the code, and new text on what the evaluation showed about the limits and on the baseline condition).
+
+**How it works:** Documentation only. The limits were read from `exerciseai/agent.py` (`run_limits` grows tool rounds and tokens with the requested minutes; `RETRY_ROUNDS` adds 3 rounds after a failed validation) so the table restates the code, not an earlier description.
+
+**How it was tested (real results):** No code changed. Checked that the repository is private and that `fractal13` is a collaborator (`gh api repos/TaftT/exerciseAI`). The diagrams have not been re-rendered yet; that happens when the report is built.
+
+**AI vs. my contribution:**
+- AI: found the stale statements, wrote the new text, and checked the limits against the code.
+- Me: asked for the documentation to be done before the Mongo, server, and frontend work.

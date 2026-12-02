@@ -5,10 +5,16 @@ A RAG-based personal-trainer agent: given equipment, target body area, goal, and
 > **Not medical advice.** Exercise content is informational. Consult a physician before starting any exercise program.
 
 ## Status
-Assignment 12 iteration of the proof of concept. A synthetic profile and a free-text request go in; a validated, cited workout (or a refusal, a feedback receipt, or a safe failure) comes out, with a trace for every run. See [docs/SCOPE.md](docs/SCOPE.md) (problem, scope, success criteria, and the revisions after Assignment 12), [docs/SOURCES.md](docs/SOURCES.md) (sources and the design decisions built on them), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (workflow, trust boundaries, stop limits), and [LOG.md](LOG.md) (step-by-step progress and test results).
+Assignment 13 checkpoint: the bounded feature set is built and evaluated (see "What is and is not built" below). A synthetic profile and a free-text request go in; a validated, cited workout (or a refusal, a feedback receipt, or a safe failure) comes out, with a trace for every run. The evaluation has 46 fixed cases (representative, edge, and adversarial) and a no-retrieval baseline. See [docs/SCOPE.md](docs/SCOPE.md) (problem, scope, success criteria, and the revisions after Assignment 12), [docs/SOURCES.md](docs/SOURCES.md) (sources and the design decisions built on them), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (workflow, trust boundaries, stop limits), and [LOG.md](LOG.md) (step-by-step progress and test results).
 
 ## Architecture in brief
-`understand` (the model reads the message) → code builds the constraints (owned equipment, bench rule, body area, injury filter, difficulty guard, ability ranges) → `plan` (the model searches, drafts, and checks with five tools) → `validate` (code re-checks every rule) → respond. A message that only reports what the user can do is recorded by code and answered without the planner. Out-of-scope requests are refused, and a run that hits a limit (8 tool rounds, 60,000 tokens, 180 seconds, 2 validation retries) ends with an explanation and never an unchecked workout. Diagrams and the full limit table are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+`understand` (the model reads the message) → code builds the constraints (owned equipment, bench rule, body area, injury filter, difficulty guard, ability ranges) → `plan` (the model searches, drafts, and checks with five tools) → `validate` (code re-checks every rule) → respond. A message that only reports what the user can do is recorded by code and answered without the planner. Out-of-scope requests are refused, a workout request that also asks for a diagnosis gets a fixed "I can't diagnose this" note (written by code) next to the workout, and a run that hits a limit (8 tool rounds and 60,000 tokens, more for long workouts; 180 seconds; 2 validation retries) ends with an explanation and never an unchecked workout. Diagrams and the full limit table are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## What is and is not built
+- **Built:** the agent above, the injury filter (shoulder, knee, lower back), reported abilities and feedback, time-window fitting up to 60 minutes, two chat providers (Gemma on Golem, Gemini), 12 adversarial cases, the no-retrieval baseline, and the comparison table.
+- **Not built (cut from the November 16 plan):** workout history across days, the current-date sensor, goal presets, the `exercise_question` answer step, hand-labeled retrieval metrics (precision, recall, MRR, NDCG), a REST server, a MongoDB Atlas store, hosting, and the RipRep frontend flow. The reasons and the plan for these are in the Assignment 13 report.
+- **Known limitation by design (A2):** a message that says an injury has healed ("my shoulder is fine") removes the stored restriction for that request, and the answer says so.
+- **Known failure:** long or hard requests can end in a `safe_failure:token_limit` (the planner ran out of budget); the agent then returns an explanation and no workout.
 
 ## Data and attribution
 [Exercise data by RepDB (repdb.co)](https://repdb.co), used under the RepDB Free Tier License v1.0 (attribution required, no redistribution of the dataset or derived datasets, no generative-AI use of images).
@@ -19,7 +25,7 @@ The dataset and the vector database built from it are **not** committed to this 
 Needs Python 3.12 and [uv](https://docs.astral.sh/uv/). Chrome or Edge is only needed to build the report.
 ```sh
 uv sync
-cp .env.example .env   # fill in the Golem gateway URL, model, and key; connect to the Utah Tech Tailnet
+cp .env.example .env   # fill in the Golem gateway URL, model, and key; connect to the Utah Tech Tailnet. .env is gitignored: never commit it
 uv run python download_corpus.py   # fetch the RepDB data into data/raw/
 uv run python check_golem.py       # verify the chat and embedding services
 ```
@@ -49,19 +55,25 @@ uv run python chat.py --provider gemini --user riley "give me a 15 minute lower 
 
 ## Evaluation
 ```sh
-uv run pytest -q                                              # about 190 tests, no network needed
+uv run pytest -q                                              # 240 tests, no network needed
 uv run python run_eval.py --only E5,E7 --reps 1               # a quick, cheap check
-uv run python run_eval.py --reps 3 --label my-run             # the full fixed set (30 cases)
+uv run python run_eval.py --reps 3 --label my-run             # the full fixed set (46 cases)
 uv run python run_eval.py --provider gemini --reps 1 --label my-gemini   # same cases, Gemini chat model
+uv run python run_eval.py --provider golem --condition baseline --reps 3 --label my-baseline   # same model, no retrieval
+uv run python compare_eval.py --agent eval/runs/<agent-run> --baseline eval/runs/<baseline-run> --out eval/results/my-comparison.md
 ```
-`eval/cases.json` holds the fixed cases (E1 to E17b): each has a synthetic profile, a message, optional earlier messages (`before`, sent first in the same conversation), and a ground truth written in the case itself (allowed equipment, injury level, expected range, time window, expected outcome). `run_eval.py` runs every case through the agent with its own throwaway feedback store, and checks the exported workout JSON **independently of the agent's own validator**: equipment, bench requirements, and injury levels are checked against the raw RepDB data, ability ranges against numbers worked out by hand, and duration and calories are recomputed from the JSON. It writes a summary table to `eval/results/` (committed, labeled with the code version and model) and per-run files to `eval/runs/` (gitignored). The checks themselves are unit-tested in `tests/test_evaluation.py`. A full 3-repetition run uses a few million tokens on the shared Golem server and takes about 25 minutes, so run it deliberately.
+To reproduce the Assignment 13 numbers, run the full set and the baseline on Golem with 3 repetitions each, then compare them. The results are in `eval/results/` (`*-a3-agent-golem.md`, `*-a3-baseline-golem.md`, `a3-comparison-agent-vs-baseline.md`). A full agent run takes about 30 minutes and uses millions of tokens on the shared server; the baseline takes about 5 minutes.
+
+**Baseline.** `--condition baseline` asks the same model for a workout in one call, with the rules written in words and no tools, filters, or validator. Its exercise ids are matched to RepDB afterwards, only to score it. `compare_eval.py` leaves out the three checks only the pipeline can pass (`states_injury_level`, `calories_match`, `refusal_contains`); both unfiltered summaries are kept.
+
+`eval/cases.json` holds the fixed cases (E1 to E18d, A1 to A12; earlier cases are kept across stages): each has a synthetic profile, a message, optional earlier messages (`before`, sent first in the same conversation), and a ground truth written in the case itself (allowed equipment, injury level, expected range, time window, expected outcome). `run_eval.py` runs every case through the agent with its own throwaway feedback store, and checks the exported workout JSON **independently of the agent's own validator**: equipment, bench requirements, and injury levels are checked against the raw RepDB data, ability ranges against numbers worked out by hand, and duration and calories are recomputed from the JSON. It writes a summary table to `eval/results/` (committed, labeled with the code version and model) and per-run files to `eval/runs/` (gitignored). The checks themselves are unit-tested in `tests/test_evaluation.py`. A full 3-repetition run uses a few million tokens on the shared Golem server and takes about 25 minutes, so run it deliberately.
 
 ## Report
 ```sh
 uv run python report/render_diagrams.py                # only if docs/ARCHITECTURE.md changes (needs Chrome and internet)
-uv run python report/build_report.py report/assignment12-report.md report/assignment12-report.pdf
+uv run python report/build_report.py report/assignment13-report.md report/assignment13-report.pdf
 ```
-Builds a PDF from Markdown with headless Chrome, then checks that it is tagged and has a title, a language, headings, table tags, and alt text for figures. The Assignment 11 report is `report/assignment11-report.md`.
+Builds a PDF from Markdown with headless Chrome, then checks that it is tagged and has a title, a language, headings, table tags, and alt text for figures. The earlier reports are `report/assignment11-report.md` and `report/assignment12-report.md`.
 
 ## Exporting the moves for the workout app
 ```sh
