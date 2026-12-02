@@ -8,7 +8,7 @@ Everything in solid boxes is built and evaluated (Assignment 11 proof of concept
 flowchart TD
     start([User message and profile]) --> understand
     understand["understand<br/>LLM extracts intent, duration, owned and requested equipment,<br/>injuries, level, and reported abilities"]
-    understand -->|"out of scope: timer, medical, nutrition,<br/>exercise question (answer step planned)"| refuse
+    understand -->|"out of scope: timer, medical, nutrition,<br/>exercise question (answer step not built)"| refuse
     understand -->|"age not 18 to 64"| refuse
     understand -->|"only reports what the user can do"| feedback
     understand -->|"workout request"| constraints

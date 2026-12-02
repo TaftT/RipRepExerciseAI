@@ -533,3 +533,19 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: found the stale statements, wrote the new text, and checked the limits against the code.
 - Me: asked for the documentation to be done before the Mongo, server, and frontend work.
+
+
+---
+
+## Step 11d (Assignment 13, step 5): report draft
+**What we did:** Drafted `report/assignment13-report.md` and built `report/assignment13-report.pdf` (8 pages). Sections: repository, final scope and a table of what happened to each November 16 plan item, architecture, completed functionality, the evaluation (46 cases, baseline, fair comparison), selected evidence (a paired success, adversarial behavior, a failure trace, the A2 limitation), a classified failure and limitation analysis, reproduction steps, and the AI disclosure. Re-rendered the workflow diagram (the "answer step" edge now says "not built").
+
+**How it works:** Every number comes from the saved summaries and `records.json` files in `eval/results/` and `eval/runs/`. Group totals (workout cases 64 of 69 against 0 of 69, refusal cases 27 of 27 against 9 of 27, adversarial 38 of 42 against 18 of 42) were computed from the records. The failure trace section comes from reading the E9c run 2 and E18a run 1 traces.
+
+**How it was tested (real results):** `build_report.py` reports 8 pages and all accessibility checks passed (title, language, headings, tables, one figure with alt text). Pages 3, 5, 6, and 7 were rendered and read.
+
+**Limits to state honestly:** The report is a draft written by the AI and still needs the author's review and edits. The cause of the `token_limit` failures is not established (the trace keeps only the start of each reply); E18a run 2 was not read in detail. The report says that most of the November 16 plan was not built, including the requested-exercise check, and that the Mongo store, server, hosting, and frontend are planned for December 7, not done.
+
+**AI vs. my contribution:**
+- AI: wrote the report text, computed the group numbers, read the traces, and built the PDF.
+- Me: asked for the documentation and report first and chose the structure of the evidence. Review, edits, and submission are still mine to do.
