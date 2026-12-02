@@ -549,3 +549,21 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: wrote the report text, computed the group numbers, read the traces, and built the PDF.
 - Me: asked for the documentation and report first and chose the structure of the evidence. Review, edits, and submission are still mine to do.
+
+
+---
+
+## Step 11e (Assignment 13, step 6): fixing the token-limit failures
+**What we did:** The first full agent run had 6 `safe_failure:token_limit` runs (E9b, E9c twice, E13b, E18a twice). To find the cause, the trace now keeps the full planner reply (it kept 300 characters) and the four failing cases were rerun (3 runs each). Then the agent was changed: it remembers the last plan that passed `check_plan`, and if the planner's final reply fails validation it re-checks that plan and uses it instead of retrying. Traces count `fallbacks`, and the evaluation summary reports how many runs used one.
+
+**How it works:** `tools_node` stores the items of the latest `check_plan` call that returned ok (`ctx.last_passing`). In `validate_node`, a failed final reply (broken JSON or failed checks) with a stored plan goes to a "fallback": the plan is validated again with the same function, and only then is it used, with the planner's title and text if its reply could be read. A failed check never becomes the fallback, and a valid final reply always wins.
+
+**Cause found (evidence):** In the diagnosis rerun all 12 runs passed, but two needed a validation retry. E9c run 1: the last `check_plan` had passed 6 exercises (8.87 min); the final reply, 1,685 characters of valid JSON, held only the last cool-down exercise (`no main block`, 0.33 min). E13b run 2: the final reply was not valid JSON (`Expecting ',' delimiter`). So the model retypes a plan it already checked and sometimes gets it wrong, and the retry loop then repeated `check_plan` until the token limit.
+
+**How it was tested (real results):** 244 unit tests pass (4 new; they failed before the fix). Full agent run, 46 cases x 3 repetitions, Golem (`eval/results/20261202-140617-a3-agent-golem-fix.md`), compared with the run before the fix (`20261201-154702-a3-agent-golem.md`): runs passing every comparable check 129 to 135 of 138; `token_limit` 6 to 0; answered runs 78 to 84; total tokens 2,932,087 to 2,595,120; median tokens per answered run 26,775 to 25,935; the fallback fired in 11 runs (8 broken JSON, 3 no main block) across 7 cases (E9a, E9c, E3b, E16b, E17a, A1, A2). The only remaining misses are A2 x3 (documented limitation). Comparison with the baseline: `eval/results/a3-comparison-agent-fix-vs-baseline.md` (workout cases 69 of 69 against 0 of 69; adversarial 39 of 42 against 18 of 42).
+
+**Limits to state honestly:** Each version was run once (3 repetitions) and Golem does not always repeat itself: a diagnosis run of the same four cases passed 12 of 12 before the fix, so a clean rerun is weak evidence alone. The direct evidence is the 11 fallbacks. The fix hides the error and does not remove it: the planner mis-retyped its checked plan in about 8% of runs. The text the planner wrote could describe a slightly different workout than the checked plan that is shown. The report, README, and architecture doc were updated to the new numbers and the new path in the flowchart.
+
+**AI vs. my contribution:**
+- AI: read the traces, found the cause, wrote the fix and tests, ran the evaluations, and updated the documents.
+- Me: asked for this fix first, approved the approach (use the last checked plan), and asked to proceed.

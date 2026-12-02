@@ -14,7 +14,7 @@ Assignment 13 checkpoint: the bounded feature set is built and evaluated (see "W
 - **Built:** the agent above, the injury filter (shoulder, knee, lower back), reported abilities and feedback, time-window fitting up to 60 minutes, two chat providers (Gemma on Golem, Gemini), 12 adversarial cases, the no-retrieval baseline, and the comparison table.
 - **Not built (cut from the November 16 plan):** workout history across days, the current-date sensor, goal presets, the `exercise_question` answer step, hand-labeled retrieval metrics (precision, recall, MRR, NDCG), a REST server, a MongoDB Atlas store, hosting, and the RipRep frontend flow. The reasons and the plan for these are in the Assignment 13 report.
 - **Known limitation by design (A2):** a message that says an injury has healed ("my shoulder is fine") removes the stored restriction for that request, and the answer says so.
-- **Known failure:** long or hard requests can end in a `safe_failure:token_limit` (the planner ran out of budget); the agent then returns an explanation and no workout.
+- **Known failure:** the planner sometimes retypes its checked plan wrongly; the agent then uses the last plan that passed `check_plan` (11 of 138 runs in the final evaluation). If a run still hits a limit (for example `safe_failure:token_limit`), it returns an explanation and no workout.
 
 ## Data and attribution
 [Exercise data by RepDB (repdb.co)](https://repdb.co), used under the RepDB Free Tier License v1.0 (attribution required, no redistribution of the dataset or derived datasets, no generative-AI use of images).
@@ -55,7 +55,7 @@ uv run python chat.py --provider gemini --user riley "give me a 15 minute lower 
 
 ## Evaluation
 ```sh
-uv run pytest -q                                              # 240 tests, no network needed
+uv run pytest -q                                              # 244 tests, no network needed
 uv run python run_eval.py --only E5,E7 --reps 1               # a quick, cheap check
 uv run python run_eval.py --reps 3 --label my-run             # the full fixed set (46 cases)
 uv run python run_eval.py --provider gemini --reps 1 --label my-gemini   # same cases, Gemini chat model

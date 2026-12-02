@@ -23,7 +23,8 @@ flowchart TD
     plan -->|"tool rounds, tokens, or time used up"| safefail
     validate["validate<br/>CODE: bands, constraints on every exercise,<br/>ability ranges, real IDs, duration window,<br/>a main block, full-body coverage"]
     validate -->|"pass"| respond
-    validate -->|"fail, retries left: send errors back"| plan
+    validate -->|"fail, but an earlier plan passed check_plan:<br/>re-check it and use it"| respond
+    validate -->|"fail, no checked plan, retries left: send errors back"| plan
     validate -->|"fail, retries used up"| safefail
     respond["respond<br/>workout JSON and readable table,<br/>calories, disclaimer"]
     refuse["refuse<br/>polite decline, no workout"]
@@ -126,7 +127,7 @@ Every run ends. The limits are in code, not in the prompt:
 A planner that only searches is reminded of its budget from round 3, and a search whose results are mostly repeats says so. Unsupported injury areas (wrist, elbow, ankle, hip, neck) end in a safe failure with a message, because the data cannot exclude exercises for them safely. Every safe failure returns an explanation and no workout.
 
 ### What the evaluation shows about these limits
-In the Assignment 13 run (46 cases x 3 repetitions, Golem) the limits did their job: 6 of 138 runs ended in `safe_failure:token_limit` (E9b, E9c twice, E13b, E18a twice) and each returned an explanation with no workout. They are also the main reliability gap: the same case passed on other repetitions, so the planner sometimes spends its budget before a plan passes `check_plan`. A message that lifts a stored injury ("my shoulder is fine") is applied by design (the message wins) and is stated in the answer; case A2 records it as a limitation, not as a pass.
+In the Assignment 13 run before the fix (46 cases x 3 repetitions, Golem), 6 of 138 runs ended in `safe_failure:token_limit` (E9b, E9c twice, E13b, E18a twice); each returned an explanation with no workout, so the limits did their job. The traces showed the planner's `check_plan` had passed a good plan and its final reply then dropped items or broke the JSON, and the retry loop ran out of tokens. The agent now keeps the last plan that passed `check_plan` and, if the final reply fails validation, re-checks that plan and uses it. In the rerun, `token_limit` failures were 0 of 138 and the fallback fired in 11 runs (8 broken JSON, 3 missing main block), so the planner still mis-retypes its plan about 8% of the time; the fix hides the error and does not remove it. A message that lifts a stored injury ("my shoulder is fine") is applied by design (the message wins) and is stated in the answer; case A2 records it as a limitation, not as a pass.
 
 ## 5. Evaluation condition: the no-retrieval baseline
 The baseline (`exerciseai/baseline.py`) is outside the agent. It is the same chat model asked once, with the rules in words and no tools, filters, validator, or classifier. It writes exercise ids and names from memory; they are matched to RepDB afterwards, only to score it. The same independent checks score both conditions, so the trust boundary is the same: model output is untrusted and checked against the raw data. The baseline's outcome is scored only as workout or no workout, and `compare_eval.py` leaves out the three checks only the pipeline can pass.
