@@ -128,6 +128,36 @@ def test_invalid_json_from_the_planner_counts_as_a_failed_check(tmp_path):
     assert result.outcome == "answered" and trace_of(result)["counters"]["retries"] == 1
 
 
+def test_checked_plan_is_used_when_the_final_reply_drops_items(tmp_path):
+    # the planner's check passed, then its final reply kept only one exercise (seen in E9c); no retry is spent
+    plan_fn = scripted(reply(calls=[("check_plan", {"items": GOOD})]), final(UPPER_ONLY))
+    result = run(tmp_path, understand_fn=understood(body_area="full"), plan_fn=plan_fn)
+    trace = trace_of(result)
+    assert result.outcome == "answered" and "Bodyweight Squat" in result.answer
+    assert trace["counters"]["retries"] == 0 and trace["counters"]["fallbacks"] == 1
+    assert [e["node"] for e in trace["events"]].count("fallback") == 1
+
+
+def test_checked_plan_is_used_when_the_final_reply_is_not_json(tmp_path):
+    plan_fn = scripted(reply(calls=[("check_plan", {"items": GOOD})]), reply("here is the plan!"))
+    result = run(tmp_path, understand_fn=understood(body_area="full"), plan_fn=plan_fn)
+    assert result.outcome == "answered" and "Plank" in result.answer
+    assert trace_of(result)["counters"]["retries"] == 0
+
+
+def test_a_plan_that_failed_its_check_is_never_the_fallback(tmp_path):
+    plan_fn = scripted(reply(calls=[("check_plan", {"items": UPPER_ONLY})]), final(UPPER_ONLY), final(UPPER_ONLY), final(UPPER_ONLY))
+    result = run(tmp_path, understand_fn=understood(body_area="full"), plan_fn=plan_fn)
+    assert result.outcome == "safe_failure:validation_failed"
+    assert trace_of(result)["counters"]["fallbacks"] == 0
+
+
+def test_a_valid_final_reply_wins_over_an_earlier_checked_plan(tmp_path):
+    plan_fn = scripted(reply(calls=[("check_plan", {"items": GOOD})]), final(GOOD))
+    result = run(tmp_path, understand_fn=understood(body_area="full"), plan_fn=plan_fn)
+    assert result.outcome == "answered" and trace_of(result)["counters"]["fallbacks"] == 0
+
+
 def test_empty_replies_are_re_asked_without_using_a_validation_retry(tmp_path):
     result = run(tmp_path, understand_fn=understood(), plan_fn=scripted(reply(""), reply("  "), final(GOOD)))
     counters = trace_of(result)["counters"]

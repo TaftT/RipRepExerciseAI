@@ -32,12 +32,13 @@ def error_kind(message: str) -> str:
 def trace_findings(records: list[dict]) -> list[str]:
     """Why validation failed and why runs stopped, read from the saved traces."""
     kinds: Counter = Counter()
-    stopped, near_miss, with_window, tokens_at_stop = 0, 0, 0, []
+    stopped, near_miss, with_window, tokens_at_stop, fallbacks = 0, 0, 0, [], []
     for r in records:
         try:
             trace = json.loads(open(r["trace"], encoding="utf-8").read())
         except (OSError, ValueError, KeyError, TypeError):
             continue
+        fallbacks.append(trace["counters"].get("fallbacks") or 0)
         for event in trace["events"]:
             if event["node"] == "validate":
                 kinds.update(error_kind(e) for e in event["errors"])
@@ -58,6 +59,7 @@ def trace_findings(records: list[dict]) -> list[str]:
             near_miss += 0.9 * requested <= last <= requested
     lines = ["", "## Why runs stopped or failed validation (from the traces)", ""]
     lines.append("- Validation errors seen, by kind: " + ("; ".join(f"{k} x{v}" for k, v in kinds.most_common()) or "none"))
+    lines.append(f"- Final replies replaced by the last plan that passed check_plan: {sum(1 for f in fallbacks if f)} of {len(fallbacks)} runs with a trace")
     lines.append(f"- Runs that stopped at a limit (tool rounds or tokens): {stopped}; median tokens when stopped {_median(tokens_at_stop)}")
     if with_window:
         lines.append(f"- Of those, {near_miss} of {with_window} with a requested time had a last duration estimate inside the window, "

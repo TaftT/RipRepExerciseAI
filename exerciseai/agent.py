@@ -103,6 +103,8 @@ class RunContext:
     document: dict | None = None
     detail: str = ""
     empty_replies: int = 0
+    fallbacks: int = 0  # final replies replaced by the last plan that passed check_plan
+    last_passing: list | None = None  # the items of the most recent check_plan call that returned ok
     drafted: bool = False  # the planner has called estimate_duration or check_plan
     token_limit: int = MAX_RUN_TOKENS
     last_args: dict = field(default_factory=dict)  # tool name -> the arguments of its previous call
@@ -330,7 +332,7 @@ def build_graph(ctx: RunContext):
             return {"route": "safefail", "reason": "llm_error"}
         meta = getattr(reply, "usage_metadata", None) or {}
         ctx.add_usage("plan", meta.get("input_tokens", 0), meta.get("output_tokens", 0), time.monotonic() - started)
-        ctx.log("plan", tool_calls=[c["name"] for c in reply.tool_calls], text=str(reply.content)[:300])
+        ctx.log("plan", tool_calls=[c["name"] for c in reply.tool_calls], text=str(reply.content)[:4000])
         return {"messages": [reply], "route": ""}
 
     def route_plan(state: AgentState) -> str:
@@ -355,6 +357,12 @@ def build_graph(ctx: RunContext):
                     content = by_name[call["name"]].invoke(call["args"])
                 except Exception as error:
                     content = json.dumps({"error": f"invalid arguments: {str(error)[:300]}"})
+                if call["name"] == "check_plan":
+                    try:
+                        if json.loads(content).get("ok"):
+                            ctx.last_passing = call["args"]["items"]
+                    except (ValueError, AttributeError, KeyError, TypeError):
+                        pass
             ctx.log("tool", name=call["name"], args=call["args"], result=content[:1500])
             replies.append(ToolMessage(content=content, tool_call_id=call["id"], name=call["name"]))
         ctx.drafted = ctx.drafted or any(call["name"] in DRAFT_TOOLS for call in last.tool_calls)
@@ -393,17 +401,21 @@ def build_graph(ctx: RunContext):
             ctx.log("validate", errors=["empty reply from the model"], warnings=[], minutes=None)
             ask = "Your last reply was empty. Reply with the final workout JSON only (you may use tools first)."
             return {"route": "plan", "messages": [HumanMessage(ask)]}
-        check = None
-        try:
-            final = parse_final(text)
-            check = plan_check.check_plan(
-                [i.to_item() for i in final.items],
+        check, final = None, None
+
+        def check_items(items):
+            return plan_check.check_plan(
+                [i.to_item() for i in items],
                 ctx.resolved.constraints,
                 ctx.resolved.duration_minutes,
                 ctx.resolved.body_area,
                 ctx.resolved.asked_harder,
                 ctx.resolved.recommendations,
             )
+
+        try:
+            final = parse_final(text)
+            check = check_items(final.items)
             errors = check.errors
         except (ValueError, ValidationError) as error:
             errors = [f"your answer was not valid JSON in the required format: {str(error)[:200]}"]
@@ -411,6 +423,19 @@ def build_graph(ctx: RunContext):
         if not errors:
             ctx.final = (final, check)
             return {"route": "respond"}
+        if ctx.last_passing:
+            # The planner retyped a plan that had passed check_plan and got it wrong (dropped items, broken JSON).
+            # Use the passing plan instead of asking again; it is checked once more here, so nothing unchecked is shown.
+            try:
+                items = [PlanItem.model_validate(i) for i in ctx.last_passing]
+                rechecked = check_items(items)
+            except (ValueError, ValidationError):
+                rechecked = None
+            if rechecked is not None and not rechecked.errors:
+                ctx.fallbacks += 1
+                ctx.log("fallback", reason="the final reply failed validation; used the last plan that passed check_plan", errors=errors)
+                ctx.final = ((final or FinalPlan(items=items)).model_copy(update={"items": items}), rechecked)
+                return {"route": "respond"}
         retries = state["retries"] + 1
         if retries > MAX_RETRIES:
             return {"retries": retries, "route": "safefail", "reason": "validation_failed"}
@@ -491,7 +516,7 @@ def write_trace(ctx: RunContext, state: dict, answer: str, outcome: str, trace_d
                 "message": ctx.user_message,
                 "outcome": outcome,
                 "answer": answer,
-                "counters": {**{k: state.get(k) for k in ("tool_rounds", "tool_calls", "retries")}, "empty_replies": ctx.empty_replies},
+                "counters": {**{k: state.get(k) for k in ("tool_rounds", "tool_calls", "retries")}, "empty_replies": ctx.empty_replies, "fallbacks": ctx.fallbacks},
                 "total_tokens": ctx.total_tokens,
                 "usage": ctx.usage,
                 "events": ctx.events,
