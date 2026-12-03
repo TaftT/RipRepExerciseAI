@@ -541,8 +541,9 @@ def run_agent(
     trace_dir: Path = TRACE_DIR,
     on_event: Callable[[dict], None] | None = None,
     feedback_store: FeedbackStore | None = None,
+    profile: Profile | None = None,
 ) -> AgentResult:
-    profile = load_profile(user_id)
+    profile = profile or load_profile(user_id)
     ctx = RunContext(
         profile=profile,
         user_message=message,

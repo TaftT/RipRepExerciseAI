@@ -580,3 +580,16 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: wrote the store, filter translation, migration, check script, and tests.
 - Me: chose MongoDB Atlas, created the cluster, and put the connection details in `.env`.
+
+## Step 12b (website connection, step 2): FastAPI workout server
+**What we did:** Added `server/`, a FastAPI app that turns a logged-in user's message into the workout JSON. `POST /api/workout` takes `{message}` and a Firebase ID token; `GET /api/health` is open. `run_agent` got one optional `profile=` argument so the server can pass in a profile that did not come from a JSON file.
+
+**How it works:** `server/firebase.py` checks the ID token with Firebase Admin (the uid comes only from the verified token) and reads `profiles/{uid}` from Firestore (a missing or invalid profile gives a 404). The uid is mapped to `u-` plus 32 hex characters of its SHA-256 before it reaches the agent, because Firebase uids are mixed case and the agent's stores only accept `[a-z0-9_-]{1,40}`; this also keeps raw uids out of filenames and traces. `server/app.py` rejects empty or over-1000-character messages before the agent runs, allows one request at a time per user and 20 a day (in memory for now), and sends CORS headers only to listed origins. `create_app` takes the token check, the profile loader, and the agent as arguments, so tests use fakes. `server/dev_tools.py` seeds a synthetic test profile and mints an ID token for a throwaway test user, for trying it on the real Firebase project (no emulator).
+
+**How it was tested (real results):** 15 new tests pass (login required, hashed id and profile passed through, missing profile, bad messages, daily limit and a new day, one at a time, a crashed run releases the user, CORS). The agent, feedback, and Mongo tests still pass (67). Not yet run against the real Firebase project or with the live agent.
+
+**Limits:** The limiter is per process and in memory, so it resets on restart and does not work across several instances. The agent's feedback store (reported abilities) is still local JSON files, which would be lost on Cloud Run. Both need a shared store at deploy time.
+
+**AI vs. my contribution:**
+- AI: designed and wrote the server, the uid mapping, the limiter, the dev tools, and the tests.
+- Me: chose the real Firebase project (no emulator), the 20-a-day cap, and the profile fields; I supply the service-account key.

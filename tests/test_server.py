@@ -1,0 +1,109 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from exerciseai.profile import Profile
+from server.app import Limiter, create_app
+from server.firebase import agent_user_id
+
+GOOD = {"Authorization": "Bearer good"}
+
+
+class FakeResult:
+    def to_json(self):
+        return {"workouts": [], "meta": {"outcome": "answered"}}
+
+
+def make(profile="ok", run=None, limiter=None):
+    calls = []
+
+    def verify(token):
+        if token != "good":
+            raise ValueError("bad")
+        return "UidABC123"
+
+    def fake_run(user_id, message, *, profile):
+        calls.append((user_id, message, profile))
+        return FakeResult()
+
+    prof = Profile(user_id="x", age=30, weight_kg=70) if profile == "ok" else None
+    app = create_app(verify, lambda uid: prof, agent_user_id, run or fake_run, limiter)
+    return TestClient(app), calls
+
+
+def test_health_needs_no_login():
+    client, _ = make()
+    assert client.get("/api/health").json() == {"ok": True}
+
+
+@pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer nope"}, {"Authorization": "good"}, {"Authorization": "Bearer "}])
+def test_workout_requires_a_valid_token(headers):
+    client, calls = make()
+    assert client.post("/api/workout", json={"message": "hi"}, headers=headers).status_code == 401
+    assert calls == []
+
+
+def test_workout_runs_the_agent_with_a_hashed_user_id_and_the_profile():
+    client, calls = make()
+    response = client.post("/api/workout", json={"message": "20 min, no equipment"}, headers=GOOD)
+    assert response.status_code == 200 and response.json()["meta"]["outcome"] == "answered"
+    user_id, message, profile = calls[0]
+    assert user_id == agent_user_id("UidABC123") and "UidABC123" not in user_id and message == "20 min, no equipment"
+    assert profile.age == 30
+
+
+def test_agent_user_id_is_stable_distinct_and_valid():
+    import re
+
+    assert agent_user_id("a") == agent_user_id("a") != agent_user_id("A")
+    assert re.fullmatch(r"[a-z0-9_-]{1,40}", agent_user_id("AbC123XyZ"))
+
+
+def test_missing_profile_is_404():
+    client, calls = make(profile=None)
+    assert client.post("/api/workout", json={"message": "hi"}, headers=GOOD).status_code == 404 and calls == []
+
+
+@pytest.mark.parametrize("message", ["", "   ", "x" * 1001])
+def test_bad_messages_are_rejected_before_the_agent(message):
+    client, calls = make()
+    assert client.post("/api/workout", json={"message": message}, headers=GOOD).status_code == 422 and calls == []
+
+
+def test_daily_limit_then_a_new_day():
+    now = [1_000_000.0]
+    client, calls = make(limiter=Limiter(2, clock=lambda: now[0]))
+    codes = [client.post("/api/workout", json={"message": "hi"}, headers=GOOD).status_code for _ in range(3)]
+    assert codes == [200, 200, 429] and len(calls) == 2
+    now[0] += 86400
+    assert client.post("/api/workout", json={"message": "hi"}, headers=GOOD).status_code == 200
+
+
+def test_one_request_at_a_time_per_user():
+    limiter = Limiter(20)
+    limiter.start("u1")
+    with pytest.raises(Exception) as busy:
+        limiter.start("u1")
+    assert busy.value.status_code == 429
+    limiter.start("u2")
+    limiter.finish("u1")
+    limiter.start("u1")
+
+
+def test_a_failed_run_releases_the_user():
+    limiter = Limiter(20)
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("model down")
+
+    client, _ = make(run=boom, limiter=limiter)
+    with pytest.raises(RuntimeError):
+        client.post("/api/workout", json={"message": "hi"}, headers=GOOD)
+    assert limiter.busy == set()
+
+
+def test_cors_allows_only_listed_origins():
+    client, _ = make()
+    ok = client.options("/api/workout", headers={"Origin": "http://localhost:3000", "Access-Control-Request-Method": "POST"})
+    bad = client.options("/api/workout", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
+    assert ok.headers.get("access-control-allow-origin") == "http://localhost:3000"
+    assert "access-control-allow-origin" not in bad.headers
