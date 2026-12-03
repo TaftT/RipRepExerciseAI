@@ -567,3 +567,16 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: read the traces, found the cause, wrote the fix and tests, ran the evaluations, and updated the documents.
 - Me: asked for this fix first, approved the approach (use the last checked plan), and asked to proceed.
+
+## Step 12a (website connection, step 1): MongoDB Atlas vector store
+**What we did:** Added MongoDB Atlas Vector Search as a second backend for exercise search, so the website server can use a live hosted store. Chroma stays the default (tests and the evaluation run offline). New: `exerciseai/store_mongo.py`, `ingest.py --to-mongo`, `check_mongo.py`, `VECTOR_STORE` and the Mongo settings in `config.py`, and 6 unit tests.
+
+**How it works:** `store.search` hands off to `store_mongo.search` when `VECTOR_STORE=mongo`. `--to-mongo` copies the existing vectors, text, and metadata out of Chroma (no embedding calls, so the vectors are identical) and creates a cosine vector index with the filter fields. `translate` rewrites the Chroma-style `where` from `filters.py` into the Atlas filter (`$contains` to `$eq`, `$not_contains` to `$ne`; `$in`, `$and`, `$or` unchanged). Search is exact (`exact: true`; 701 vectors) so a strict filter cannot return too few rows, and Atlas scores `(1 + cosine) / 2` are converted back to the Chroma score.
+
+**How it was tested (real results):** 6 new unit tests pass (filter translation, index definition, connection string). Migration copied 701 exercises and the index became queryable. `check_mongo.py`: for 8 constraint sets (equipment, body area, difficulty, knee, lower back, and shoulder injuries, bench) the ids Atlas returned equal the ids the Python mirror `Constraints.allows` permits, in all 8 cases. The top 8 results from Chroma and Atlas were identical for 5 query vectors with and without a knee filter (10 of 10). The full suite had 2 failures not caused by this step: `test_error_kinds_and_trace_findings` also fails with my changes stashed, and `test_search_respects_constraints` needs Golem embeddings (off the Tailnet).
+
+**Limits:** The parity check used stored vectors as queries because Golem was unreachable, so the live embed-then-search path on Atlas was not exercised. The server will still need Golem for query embeddings until the embedding step moves.
+
+**AI vs. my contribution:**
+- AI: wrote the store, filter translation, migration, check script, and tests.
+- Me: chose MongoDB Atlas, created the cluster, and put the connection details in `.env`.

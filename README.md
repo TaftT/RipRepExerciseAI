@@ -12,7 +12,7 @@ Assignment 13 checkpoint: the bounded feature set is built and evaluated (see "W
 
 ## What is and is not built
 - **Built:** the agent above, the injury filter (shoulder, knee, lower back), reported abilities and feedback, time-window fitting up to 60 minutes, two chat providers (Gemma on Golem, Gemini), 12 adversarial cases, the no-retrieval baseline, and the comparison table.
-- **Not built (cut from the November 16 plan):** workout history across days, the current-date sensor, goal presets, the `exercise_question` answer step, hand-labeled retrieval metrics (precision, recall, MRR, NDCG), a REST server, a MongoDB Atlas store, hosting, and the RipRep frontend flow. The reasons and the plan for these are in the Assignment 13 report.
+- **Not built (cut from the November 16 plan):** workout history across days, the current-date sensor, goal presets, the `exercise_question` answer step, hand-labeled retrieval metrics (precision, recall, MRR, NDCG), a REST server, hosting, and the RipRep frontend flow. The reasons and the plan for these are in the Assignment 13 report.
 - **Known limitation by design (A2):** a message that says an injury has healed ("my shoulder is fine") removes the stored restriction for that request, and the answer says so.
 - **Known failure:** the planner sometimes retypes its checked plan wrongly; the agent then uses the last plan that passed `check_plan` (11 of 138 runs in the final evaluation). If a run still hits a limit (for example `safe_failure:token_limit`), it returns an explanation and no workout.
 
@@ -80,3 +80,13 @@ Builds a PDF from Markdown with headless Chrome, then checks that it is tagged a
 uv run python export_moves.py
 ```
 Writes `data/export/moves.json` (all 701 moves in the app's format). This file is a derived dataset under the RepDB license: it is gitignored, for in-app use only, and must not be republished or served as a dataset or API. The app must show "Exercise data by RepDB (repdb.co)". Image URLs point at RepDB's GitHub at the pinned commit; use `--image-base` to point at your own host in production.
+
+## MongoDB Atlas vector store
+Searches can run on Atlas Vector Search instead of the local Chroma collection (the website server will use this). Set `MONGODB_URI`, `MONGODB_USERNAME`, `MONGODB_PASSWORD` in `.env` (see `.env.example`), then:
+```sh
+uv run python ingest.py --to-mongo      # copies the vectors, text, and metadata from Chroma; creates the vector index
+uv run python check_mongo.py            # filters match the Python mirror; top-8 results match Chroma
+$env:VECTOR_STORE = "mongo"          # PowerShell; in bash use VECTOR_STORE=mongo before the command
+uv run python chat.py
+```
+Chroma stays the default so tests and the evaluation run offline. The Atlas data is derived from RepDB and falls under the same license terms as `.chroma/`.

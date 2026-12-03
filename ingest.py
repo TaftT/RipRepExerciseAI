@@ -1,4 +1,7 @@
-"""Embed all RepDB exercises and rebuild the local persistent Chroma collection."""
+"""Embed all RepDB exercises and rebuild the local persistent Chroma collection.
+
+`--metadata-only` refreshes stored metadata; `--to-mongo` copies the Chroma collection into MongoDB Atlas.
+"""
 
 from __future__ import annotations
 
@@ -13,7 +16,30 @@ BUILD_NAME = f"{store.COLLECTION_NAME}_build"
 BACKUP_NAME = f"{store.COLLECTION_NAME}_backup"
 
 
+def to_mongo() -> None:
+    """Copy the vectors, text, and metadata from the local Chroma collection into Atlas (no embedding calls)."""
+    from exerciseai import store_mongo
+
+    data = store.open_collection().get(include=["documents", "metadatas", "embeddings"])
+    records = [
+        {"_id": item_id, "document": document, "metadata": metadata, "embedding": [float(x) for x in vector]}
+        for item_id, document, metadata, vector in zip(data["ids"], data["documents"], data["metadatas"], data["embeddings"], strict=True)
+    ]
+    coll = store_mongo.collection()
+    coll.delete_many({})
+    coll.insert_many(records)
+    coll.database["exercises_info"].replace_one({"_id": "ingest"}, {
+        "_id": "ingest", "corpus_sha256": corpus.corpus_sha256(), "embedding_model": config.EMBEDDING_MODEL,
+        "vector_dimensions": embeddings.DIMENSIONS, "derived_rules": corpus.DERIVED_RULES_VERSION,
+    }, upsert=True)
+    store_mongo.ensure_index()
+    print(f"copied {len(records)} exercises to Atlas ({config.MONGODB_DB}.{store_mongo.COLLECTION_NAME}); index {store_mongo.INDEX_NAME} is queryable")
+
+
 def main() -> None:
+    if "--to-mongo" in sys.argv:
+        to_mongo()
+        return
     if "--metadata-only" in sys.argv:  # a derived rule changed: update stored metadata, keep the vectors
         print(f"refreshed metadata for {store.refresh_metadata()} exercises (no embedding calls)")
         return

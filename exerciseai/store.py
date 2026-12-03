@@ -44,6 +44,10 @@ def refresh_metadata() -> int:
 
 
 def search(query: str, top_k: int = 5, where: dict | None = None) -> list[dict]:
+    if config.VECTOR_STORE == "mongo":
+        from . import store_mongo
+
+        return store_mongo.search(query, top_k, where)
     if not 1 <= top_k <= 50:
         raise ValueError("top_k must be between 1 and 50")
     result = open_collection().query(

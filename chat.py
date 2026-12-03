@@ -37,7 +37,7 @@ def main() -> None:
             print(f"[{event['t']:6.2f}s] {event['node']}: {str(detail)[:260]}")
         print()
     print(result.answer)
-    print(f"\nmodel: {config.PROVIDER} / {config.LLM_MODEL}")
+    print(f"\nmodel: {config.PROVIDER} / {config.LLM_MODEL} | vector store: {config.VECTOR_STORE}")
     print(f"outcome: {result.outcome} | tokens: {result.total_tokens} | {result.seconds}s | trace: {result.trace_path}")
 
 

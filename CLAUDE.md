@@ -24,7 +24,7 @@ Authorized AI use does not transfer responsibility. Never fabricate experiments,
 Tell the user when each assignment is complete. Keep earlier eval cases across stages. Private repo, `fractal13` read access.
 
 ## Design decisions
-- Stack: uv, Chroma (persistent, cosine), embeddings via Ollama on Golem, LangGraph agent, Golem OpenAI-compatible chat behind a thin LLM wrapper.
+- Stack: uv, Chroma (persistent, cosine; default for tests and evaluation) and MongoDB Atlas Vector Search (`VECTOR_STORE=mongo`, used by the website server), embeddings via Ollama on Golem, LangGraph agent, Golem OpenAI-compatible chat behind a thin LLM wrapper.
 - Agent entry point is a pure function (`run_agent(user_id, message)`) so a CLI now and an API/existing workout app later can wrap it. Profile storage sits behind an interface.
 - Injury handling: exclude exercises that load the injured area, and say so. Never give medical claims.
 - Calories: deterministic tool (MET x weight_kg x hours), not the LLM.

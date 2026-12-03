@@ -32,3 +32,22 @@ MIN_CALL_INTERVAL_S = float(os.getenv("LLM_MIN_INTERVAL_S", "4.5" if PROVIDER ==
 EMBEDDING_BASE_URL = os.getenv("EMBEDDING_BASE_URL", GOLEM_BASE_URL).rstrip("/")
 EMBEDDING_API_KEY = GOLEM_API_KEY
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "EmbeddingGemma-2")
+
+# Which vector store answers exercise searches: "chroma" (local, default, used by tests and evaluation) or "mongo".
+VECTOR_STORE = os.getenv("VECTOR_STORE", "chroma").strip().lower()
+if VECTOR_STORE not in ("chroma", "mongo"):
+    raise ValueError(f"VECTOR_STORE must be 'chroma' or 'mongo', not {VECTOR_STORE!r}")
+MONGODB_DB = os.getenv("MONGODB_DB", "exerciseai")
+
+
+def mongo_uri() -> str:
+    """The Atlas connection string with the username and password filled in (never printed or logged)."""
+    from urllib.parse import quote_plus
+
+    uri = os.getenv("MONGODB_URI", "").strip()
+    if not uri:
+        raise RuntimeError("MONGODB_URI is not set")
+    user, password = os.getenv("MONGODB_USERNAME", ""), os.getenv("MONGODB_PASSWORD", "")
+    for placeholder, value in (("<db_username>", user), ("<username>", user), ("<db_password>", password), ("<password>", password)):
+        uri = uri.replace(placeholder, quote_plus(value))
+    return uri
