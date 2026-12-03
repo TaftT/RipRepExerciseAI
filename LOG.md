@@ -604,3 +604,14 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: wrote the change, the tests, and the real-project check.
 - Me: approved using the confirmed birth date for age and the `aiProfiles` name.
+
+## Step 12d (website connection, step 3b): Firestore rules for aiProfiles (RipRep repo, branch feat/ai-workouts)
+**What we did:** In a separate git worktree of the RipRep repo (branch `feat/ai-workouts`, from `main`), wrote the feature spec `docs/features/F23-ai-workouts.md` and the Security Rules for `aiProfiles/{uid}`, with rule tests. The server now reads the camelCase fields (`weightKg`, and `injuries` as a map such as `{knee: "go_easy"}`) and turns the map into the list the agent expects.
+
+**How it works:** Only a signed-in account (not a guest) can read, write, or delete its own profile; nobody else can, not even an admin. A write must have exactly the six fields, weight above 20 and below 400, one of three experience levels, at most 30 equipment names, injuries only for knee, shoulder, or lower back with level `go_easy` or `avoid`, goals from the seven dataset goals, and `updatedAt` equal to the server time. Rules cannot loop over a list, so equipment names are checked by the form and by the AI server, which reports names it does not know. The injuries map exists so each value can be checked.
+
+**How it was tested (real results):** `npm run test:rules` on the Firebase emulator: 84 of 84 pass, including 2 new tests (owner-only access for read, write, delete, with another account, an admin, a guest, and signed-out refused; and 13 bad shapes refused, with a valid full injury map accepted). Our server tests: 17 pass. On the real project: the seeded profile read back as age 30 with the right weight, level, equipment, injuries, and goals.
+
+**AI vs. my contribution:**
+- AI: wrote the spec, rules, tests, and the server change.
+- Me: approved the spec choices (`/ai` route, `aiProfiles`, age from the confirmed birth date, Start and Save in the same feature).

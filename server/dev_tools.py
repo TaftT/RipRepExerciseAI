@@ -20,8 +20,8 @@ from .firebase import _app
 
 TEST_UID = "exerciseai-dev-test"
 PROFILE = {
-    "weight_kg": 72.0, "experience": "beginner", "equipment": ["dumbbell"],
-    "injuries": [{"area": "knee", "level": "go_easy"}], "goals": ["general_fitness"], "test_results": {},
+    "weightKg": 72.0, "experience": "beginner", "equipment": ["dumbbell"],
+    "injuries": {"knee": "go_easy"}, "goals": ["strength"],
 }
 
 

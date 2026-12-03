@@ -56,7 +56,12 @@ def load_profile(uid: str, today: date | None = None) -> Profile:
     try:
         born = birth.to_dict()
         age = age_on(int(born["year"]), int(born["month"]), int(born["day"]), today or date.today())
-        data = {k: v for k, v in snapshot.to_dict().items() if k in Profile.model_fields and k not in ("user_id", "age")}
+        stored = snapshot.to_dict()
+        data = {
+            "weight_kg": stored["weightKg"], "experience": stored["experience"],
+            "equipment": stored["equipment"], "goals": stored["goals"],
+            "injuries": [{"area": area, "level": level} for area, level in stored["injuries"].items()],
+        }
         return Profile(user_id=agent_user_id(uid), age=age, **data)
     except (KeyError, TypeError, ValueError):
         raise ProfileProblem("Your fitness profile or birth date could not be read. Please check both and save again.") from None
