@@ -593,3 +593,14 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: designed and wrote the server, the uid mapping, the limiter, the dev tools, and the tests.
 - Me: chose the real Firebase project (no emulator), the 20-a-day cap, and the profile fields; I supply the service-account key.
+
+## Step 12c (website connection, step 3a): the server reads aiProfiles and birthDates
+**What we did:** Changed the server's profile source to match the RipRep spec F23. The fitness profile is read from `aiProfiles/{uid}` (named to stay apart from RipRep's planned public profiles), and the age is worked out from the birth date already confirmed on the Account page (`birthDates/{uid}`), so the form does not ask for an age. A missing profile or birth date now gives a 404 with its own message ("Fill in your fitness profile first." or "Confirm your birth date on the Account page first.").
+
+**How it works:** `load_profile` raises `ProfileProblem(message)` instead of returning nothing; the app turns it into a 404 with that message. `age_on` counts whole years, including on the birthday itself. The age guard in the agent (18 to 64) is unchanged and still decides who is served.
+
+**How it was tested (real results):** 17 server tests pass (2 new profile messages, 1 age test with birthday and leap-day cases). On the real Firebase project: seeded a synthetic profile and birth date, read them back as age 30 with the right fields, and both failure messages came back for a missing profile and a missing birth date. A temporary document and the old `profiles/` test document were deleted.
+
+**AI vs. my contribution:**
+- AI: wrote the change, the tests, and the real-project check.
+- Me: approved using the confirmed birth date for age and the `aiProfiles` name.

@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+from datetime import date
 from urllib.request import Request, urlopen
 
 from firebase_admin import auth, firestore
@@ -19,14 +20,16 @@ from .firebase import _app
 
 TEST_UID = "exerciseai-dev-test"
 PROFILE = {
-    "age": 30, "weight_kg": 72.0, "experience": "beginner", "equipment": ["dumbbell"],
+    "weight_kg": 72.0, "experience": "beginner", "equipment": ["dumbbell"],
     "injuries": [{"area": "knee", "level": "go_easy"}], "goals": ["general_fitness"], "test_results": {},
 }
 
 
 def seed_profile() -> None:
-    firestore.client(_app()).collection("profiles").document(TEST_UID).set(PROFILE)
-    print(f"wrote profiles/{TEST_UID} (synthetic)")
+    db = firestore.client(_app())
+    db.collection("aiProfiles").document(TEST_UID).set(PROFILE)
+    db.collection("birthDates").document(TEST_UID).set({"year": date.today().year - 30, "month": 1, "day": 1})
+    print(f"wrote aiProfiles/{TEST_UID} and birthDates/{TEST_UID} (synthetic, age 30)")
 
 
 def id_token() -> str:

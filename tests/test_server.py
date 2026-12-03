@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 
 from exerciseai.profile import Profile
 from server.app import Limiter, create_app
+from server.errors import ProfileProblem
 from server.firebase import agent_user_id
 
 GOOD = {"Authorization": "Bearer good"}
@@ -25,8 +26,12 @@ def make(profile="ok", run=None, limiter=None):
         calls.append((user_id, message, profile))
         return FakeResult()
 
-    prof = Profile(user_id="x", age=30, weight_kg=70) if profile == "ok" else None
-    app = create_app(verify, lambda uid: prof, agent_user_id, run or fake_run, limiter)
+    def load(uid):
+        if profile != "ok":
+            raise ProfileProblem(profile)
+        return Profile(user_id="x", age=30, weight_kg=70)
+
+    app = create_app(verify, load, agent_user_id, run or fake_run, limiter)
     return TestClient(app), calls
 
 
@@ -58,9 +63,22 @@ def test_agent_user_id_is_stable_distinct_and_valid():
     assert re.fullmatch(r"[a-z0-9_-]{1,40}", agent_user_id("AbC123XyZ"))
 
 
-def test_missing_profile_is_404():
-    client, calls = make(profile=None)
-    assert client.post("/api/workout", json={"message": "hi"}, headers=GOOD).status_code == 404 and calls == []
+@pytest.mark.parametrize("why", ["Fill in your fitness profile first.", "Confirm your birth date on the Account page first."])
+def test_profile_problems_are_404_with_their_own_message(why):
+    client, calls = make(profile=why)
+    response = client.post("/api/workout", json={"message": "hi"}, headers=GOOD)
+    assert response.status_code == 404 and response.json()["detail"] == why and calls == []
+
+
+def test_age_is_whole_years_and_counts_the_birthday_itself():
+    from datetime import date
+
+    from server.firebase import age_on
+
+    assert age_on(2000, 6, 15, date(2026, 6, 14)) == 25
+    assert age_on(2000, 6, 15, date(2026, 6, 15)) == 26
+    assert age_on(2000, 12, 31, date(2026, 1, 1)) == 25
+    assert age_on(2004, 2, 29, date(2026, 2, 28)) == 21
 
 
 @pytest.mark.parametrize("message", ["", "   ", "x" * 1001])

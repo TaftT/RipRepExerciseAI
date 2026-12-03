@@ -15,6 +15,8 @@ from pydantic import BaseModel
 from exerciseai.agent import MAX_MESSAGE_CHARS, run_agent
 from exerciseai.profile import Profile
 
+from .errors import ProfileProblem
+
 DAILY_LIMIT = int(os.getenv("AI_DAILY_LIMIT", "20"))
 DEFAULT_ORIGINS = "http://localhost:3000,http://localhost:3100,https://riprepfit.web.app,https://riprepfit.firebaseapp.com"
 
@@ -51,7 +53,7 @@ class Limiter:
 
 def create_app(
     verify_token: Callable[[str], str],
-    load_profile: Callable[[str], Profile | None],
+    load_profile: Callable[[str], Profile],
     agent_user_id: Callable[[str], str],
     run: Callable = run_agent,
     limiter: Limiter | None = None,
@@ -80,9 +82,10 @@ def create_app(
             raise HTTPException(422, "Write what kind of workout you want.")
         if len(body.message) > MAX_MESSAGE_CHARS:
             raise HTTPException(422, f"Keep the request under {MAX_MESSAGE_CHARS} characters.")
-        profile = load_profile(uid)
-        if profile is None:
-            raise HTTPException(404, "Fill in your fitness profile first.")
+        try:
+            profile = load_profile(uid)
+        except ProfileProblem as problem:
+            raise HTTPException(404, problem.message) from None
         limiter.start(uid)
         try:
             return run(agent_user_id(uid), body.message, profile=profile).to_json()

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+from datetime import date
 from functools import lru_cache
 
 import firebase_admin
@@ -11,6 +12,8 @@ from dotenv import load_dotenv
 from firebase_admin import auth, credentials, firestore
 
 from exerciseai.profile import Profile
+
+from .errors import ProfileProblem
 
 load_dotenv()
 
@@ -36,13 +39,24 @@ def agent_user_id(uid: str) -> str:
     return "u-" + hashlib.sha256(uid.encode("utf-8")).hexdigest()[:32]
 
 
-def load_profile(uid: str) -> Profile | None:
-    """The profile at profiles/{uid}, or None if the user has not filled it in or it is not valid."""
-    snapshot = firestore.client(_app()).collection("profiles").document(uid).get()
+def age_on(year: int, month: int, day: int, today: date) -> int:
+    """Whole years old on `today`."""
+    return today.year - year - ((today.month, today.day) < (month, day))
+
+
+def load_profile(uid: str, today: date | None = None) -> Profile:
+    """The fitness profile at aiProfiles/{uid}, with the age worked out from the birth date confirmed on the Account page."""
+    db = firestore.client(_app())
+    snapshot = db.collection("aiProfiles").document(uid).get()
     if not snapshot.exists:
-        return None
-    data = {k: v for k, v in snapshot.to_dict().items() if k in Profile.model_fields and k != "user_id"}
+        raise ProfileProblem("Fill in your fitness profile first.")
+    birth = db.collection("birthDates").document(uid).get()
+    if not birth.exists:
+        raise ProfileProblem("Confirm your birth date on the Account page first.")
     try:
-        return Profile(user_id=agent_user_id(uid), **data)
-    except ValueError:
-        return None
+        born = birth.to_dict()
+        age = age_on(int(born["year"]), int(born["month"]), int(born["day"]), today or date.today())
+        data = {k: v for k, v in snapshot.to_dict().items() if k in Profile.model_fields and k not in ("user_id", "age")}
+        return Profile(user_id=agent_user_id(uid), age=age, **data)
+    except (KeyError, TypeError, ValueError):
+        raise ProfileProblem("Your fitness profile or birth date could not be read. Please check both and save again.") from None
