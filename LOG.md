@@ -652,3 +652,14 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: wrote the client, the reader glue, the panel, and the tests.
 - Me: asked for Generate, confirmed the moves were imported, and will run the first real request.
+
+## Step 12h (website connection, step 4b): Generate opens the editor (RipRep repo, branch feat/ai-workouts)
+**What we did:** At my request, a generated workout now opens the workout editor with everything filled in, instead of a preview with Start and Save buttons. The wait text now says "a couple of minutes" (the request timeout is 4 minutes). A first real run through the local server returned a workout in 25 seconds.
+
+**How it works:** After Generate, `readAiResponse` also builds the workout from the person's own moves (`planWorkouts`). If no move is missing, the page keeps it in this tab's session storage (`lib/ai-draft.ts`) and goes to `/builder?ai=1`. `BuilderRoute` reads it and `Builder` opens a new workout from it (title, description, steps with sections, and the notes, including the disclaimer and the RepDB attribution the server adds), set to private. It is not deleted when read, because React runs effects twice in development and a refresh of the editor should keep it. If a move is missing, the page stays, lists the missing moves, and does not open the editor.
+
+**How it was tested (real results):** 310 unit tests and `tsc` pass; 4 new tests for the draft stash (round trip, read twice, damaged data, full storage) and extra checks that a draft exists only when every move is known. `/ai` and `/builder?ai=1` return 200. The editor path itself has not been clicked through by me or covered by a Playwright test yet.
+
+**AI vs. my contribution:**
+- AI: wrote the stash, the route and editor changes, and the tests.
+- Me: asked for the editor instead of a preview, and for the longer wait text.
