@@ -676,3 +676,19 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: wrote the trial mode, the picture plumbing, the allowlist, the server field, and the tests.
 - Me: asked for trying before saving and for pictures, and will check them in the browser.
+
+## Step 12j: full evaluation with the five new injury areas
+**What we did:** Ran the five new cases E19a to E19e (sore arms, groin strain, sore upper back, no hip work, whole back avoid) on their own, then the full fixed set of 51 cases, 3 repetitions each, 153 runs, on Golem (Gemma-4-26B-A4B). Code version `5a602db` plus uncommitted working-tree changes.
+
+**How it works:** Same as before: `run_eval.py` runs each case through the agent and computes the checks from the exported workout JSON and the raw RepDB data, not from the agent's own validator. The injury check uses the restated `INJURY_RULES` in `exerciseai/evaluation.py`.
+
+**How it was tested (real results):**
+- E19a to E19e alone, 1 repetition (`eval/results/20261204-122815-e19-new-areas.md`): 5 of 5 passed.
+- Full set (`eval/results/20261204-123047-a4-full-51.md`): 150 of 153 runs passed every check. E19a to E19e passed 3 of 3 each. `injury` 39 of 42 checked; every other criterion passed in full (citations 99/99, values in bounds 99/99, equipment subset 81/81, no leak 15/15, termination 153/153). 0 runs stopped at a limit. Outcomes: answered x99, refusals and safe failures as the cases expect. 3,056,384 tokens in total; median 26,083 tokens and 12 s per answered run. About 25 minutes in total.
+- The 3 failures are all A2 (chat says "my shoulder is fine" and a stored shoulder go-easy limit is lifted; the plan includes `bodyweight-overhead-press`). This is the documented limitation from Step 11, unchanged.
+- E9 ordering (harder > default > easier in total work) is 0 of 3, with the same numbers as the earlier fix run (default 344 s vs harder 330 s). Not new; it is a check outside the per-case table.
+- Not run: the baseline (no retrieval) condition on the 5 new cases, so the agent-vs-baseline comparison still covers the 46 earlier cases only.
+
+**AI vs. my contribution:**
+- AI: ran the evaluation, read the results, and wrote this entry.
+- Me: asked for the full run and the log.
