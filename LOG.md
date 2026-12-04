@@ -615,3 +615,14 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: wrote the spec, rules, tests, and the server change.
 - Me: approved the spec choices (`/ai` route, `aiProfiles`, age from the confirmed birth date, Start and Save in the same feature).
+
+## Step 12e (website connection, step 3c): AI profile validation (RipRep repo, branch feat/ai-workouts)
+**What we did:** Added `lib/ai-profile.ts` and `tests/unit/ai-profile.test.ts` in the RipRep worktree: the lists the form will offer (experience, 14 pieces of equipment named as RepDB names, the three injury areas the agent can filter, seven goals), weight reading in kg or lb, field-by-field errors, a function that cleans the form into the exact shape the Security Rules accept, one that fills the form from a saved profile, and `aiAccess`, which says whether a person may use the builder (a confirmed birth date and an age from 18 to 64).
+
+**How it works:** It follows the style of the existing `validateMove`: a function returns an errors object, empty when the form can be saved. Weight is saved in kilograms to one decimal; pounds are shown as whole numbers. `aiAccess` reuses `ageOn` from the F16f age guard, so the birthday rule is the same everywhere.
+
+**How it was tested (real results):** 7 new unit tests (weight reading and limits in both units, every field against its list, cleaning order and shape, the round trip through a saved profile, and the age edges 18 today, 18 tomorrow, 64, and 65 today). All 295 unit tests, `tsc`, and Prettier pass. One test failed first: 160 lb saved as 72.6 kg showed back as 160.1 lb, so pounds are now shown as whole numbers.
+
+**AI vs. my contribution:**
+- AI: wrote the module, the tests, and fixed the rounding.
+- Me: approved the field list, the injury areas, and the age rule.
