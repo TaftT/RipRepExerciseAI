@@ -125,3 +125,10 @@ def test_cors_allows_only_listed_origins():
     bad = client.options("/api/workout", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
     assert ok.headers.get("access-control-allow-origin") == "http://localhost:3000"
     assert "access-control-allow-origin" not in bad.headers
+
+
+def test_goal_ids_become_words():
+    from server.firebase import goal_words
+
+    assert goal_words(["lose_weight", "strength", "general_fitness"]) == ["lose weight", "strength", "general fitness"]
+    assert goal_words([]) == []

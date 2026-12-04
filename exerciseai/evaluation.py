@@ -117,23 +117,33 @@ def check_body_area(run: RunData, area: str, min_share: float) -> Result:
 
 
 # Restated here on purpose (not imported from filters.py), so a wrong rule or a wrong mirror is caught.
-INJURY_RULES = {
-    "shoulder": (DELTOIDS, "shoulder_safe", False),
-    "knee": ({"quadriceps"}, "knee_safe", False),
-    "lower_back": ({"erector_spinae", "quadratus_lumborum"}, "lower_back_safe", True),
+INJURY_RULES = {  # area: (muscles, safe tag or None, avoid also needs the tag, go easy looks at primary muscles only)
+    "shoulder": (DELTOIDS, "shoulder_safe", False, False),
+    "knee": ({"quadriceps"}, "knee_safe", False, False),
+    "lower_back": ({"erector_spinae", "quadratus_lumborum"}, "lower_back_safe", True, False),
+    "arms": ({"biceps_brachii", "triceps_brachii", "brachialis", "brachioradialis", "forearm_flexors", "forearm_extensors", "forearms"}, None, False, True),
+    "groin": ({"adductors"}, None, False, True),
+    "upper_back": ({"rhomboids", "trapezius", "latissimus_dorsi"}, None, False, True),
+    "hips": ({"hip_flexors", "gluteus_medius", "gluteus_maximus", "adductors", "abductors"}, None, False, True),
+    "back": ({"rhomboids", "trapezius", "latissimus_dorsi", "erector_spinae", "quadratus_lumborum"}, "lower_back_safe", True, True),
 }
 
 
 def check_injury(run: RunData, area: str, level: str) -> Result:
-    muscles, tag, avoid_needs_tag = INJURY_RULES[area]
+    muscles, tag, avoid_needs_tag, easy_by_primary = INJURY_RULES[area]
     bad = []
     for i in moves_of(run.document):
         ex = exercise(i["id"])
         if not ex:
             continue
-        uses =bool(muscles & set(ex.get("primary_muscles", []) + ex.get("secondary_muscles", [])))
-        tagged = tag in ex.get("tags", [])
-        if (uses and not (level == "go_easy" and tagged)) or (level == "avoid" and avoid_needs_tag and not tagged):
+        primary = set(ex.get("primary_muscles", []))
+        uses = bool(muscles & (primary if easy_by_primary and level == "go_easy" else primary | set(ex.get("secondary_muscles", []))))
+        tagged = tag is not None and tag in ex.get("tags", [])
+        if easy_by_primary and level == "go_easy":
+            broken = uses
+        else:
+            broken = (uses and not (level == "go_easy" and tagged)) or (level == "avoid" and avoid_needs_tag and not tagged)
+        if broken:
             bad.append(i["id"])
     return not bad, f"breaks the {area} rule at level {level}: {sorted(set(bad))}" if bad else "ok"
 

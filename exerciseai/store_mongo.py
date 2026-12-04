@@ -13,7 +13,7 @@ from . import config, corpus, embeddings
 COLLECTION_NAME = "exercises"
 INDEX_NAME = "exercise_vectors"
 _verified = False
-FILTER_FIELDS = ("equipment", "body_part", "difficulty", "tags", "muscles")  # fields a `where` may use
+FILTER_FIELDS = ("equipment", "body_part", "difficulty", "tags", "muscles", "primary_muscles")  # fields a `where` may use
 
 
 def translate(where: dict | None) -> dict | None:
@@ -53,16 +53,26 @@ def index_definition() -> dict:
     }
 
 
-def ensure_index(timeout_s: int = 180) -> None:
+def _filter_paths(index: dict) -> set:
+    return {f["path"] for f in (index.get("latestDefinition") or {}).get("fields", []) if f["type"] == "filter"}
+
+
+def ensure_index(timeout_s: int = 300) -> None:
+    """Create the vector index, or update it when the filter fields changed, and wait until it is ready."""
     coll = collection()
-    if not any(index["name"] == INDEX_NAME for index in coll.list_search_indexes()):
+    wanted = {f["path"] for f in index_definition()["fields"] if f["type"] == "filter"}
+    existing = next((i for i in coll.list_search_indexes() if i["name"] == INDEX_NAME), None)
+    if existing is None:
         coll.create_search_index(SearchIndexModel(definition=index_definition(), name=INDEX_NAME, type="vectorSearch"))
+    elif _filter_paths(existing) != wanted:
+        coll.update_search_index(INDEX_NAME, index_definition())
     deadline = time.time() + timeout_s
     while time.time() < deadline:
-        if any(index["name"] == INDEX_NAME and index.get("queryable") for index in coll.list_search_indexes()):
+        current = next((i for i in coll.list_search_indexes() if i["name"] == INDEX_NAME), None)
+        if current and current.get("queryable") and current.get("status") == "READY" and _filter_paths(current) == wanted:
             return
         time.sleep(3)
-    raise TimeoutError("the vector index did not become queryable in time; check Atlas")
+    raise TimeoutError("the vector index did not become ready in time; check Atlas")
 
 
 def check() -> None:

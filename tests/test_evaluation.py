@@ -89,6 +89,20 @@ def test_injury_levels_follow_the_dataset_not_the_agent():
         assert ev.check_injury(run_of([Item(exercise_id, "default", 1, reps=10)]), "shoulder", "avoid")[0] is (not uses)
 
 
+def test_new_injury_areas_go_easy_looks_at_primary_muscles_only():
+    exercises = corpus.load_exercises()
+    primary = next(e["id"] for e in exercises if "biceps_brachii" in e.get("primary_muscles", []))
+    secondary = next(e["id"] for e in exercises
+                     if "biceps_brachii" in e.get("secondary_muscles", []) and "biceps_brachii" not in e.get("primary_muscles", [])
+                     and not {"triceps_brachii", "brachialis", "brachioradialis", "forearm_flexors", "forearm_extensors", "forearms"}
+                     & set(e.get("primary_muscles", [])))
+    assert not ev.check_injury(run_of([Item(primary, "default", 1, reps=10)]), "arms", "go_easy")[0]
+    assert ev.check_injury(run_of([Item(secondary, "default", 1, reps=10)]), "arms", "go_easy")[0]  # a supporting role is fine
+    assert not ev.check_injury(run_of([Item(secondary, "default", 1, reps=10)]), "arms", "avoid")[0]  # but not when avoiding
+    row = next(e["id"] for e in exercises if e["name_en"] == "Bent-Over Barbell Row")  # no lower-back tag
+    assert not ev.check_injury(run_of([Item(row, "default", 1, reps=10)]), "back", "avoid")[0]  # the whole back also needs the tag
+
+
 def test_injury_level_must_be_stated_to_the_user():
     run = run_of(PUSHUPS, meta={"notes": ["Treating your shoulder as: avoid."]})
     assert ev.check_states_injury_level(run, "shoulder", "avoid")[0]

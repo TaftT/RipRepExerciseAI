@@ -44,6 +44,11 @@ def age_on(year: int, month: int, day: int, today: date) -> int:
     return today.year - year - ((today.month, today.day) < (month, day))
 
 
+def goal_words(goals: list[str]) -> list[str]:
+    """Goal ids such as lose_weight, written as words for the planner."""
+    return [str(g).replace("_", " ") for g in goals]
+
+
 def load_profile(uid: str, today: date | None = None) -> Profile:
     """The fitness profile at aiProfiles/{uid}, with the age worked out from the birth date confirmed on the Account page."""
     db = firestore.client(_app())
@@ -59,7 +64,7 @@ def load_profile(uid: str, today: date | None = None) -> Profile:
         stored = snapshot.to_dict()
         data = {
             "weight_kg": stored["weightKg"], "experience": stored["experience"],
-            "equipment": stored["equipment"], "goals": stored["goals"],
+            "equipment": stored["equipment"], "goals": goal_words(stored["goals"]),
             "injuries": [{"area": area, "level": level} for area, level in stored["injuries"].items()],
         }
         return Profile(user_id=agent_user_id(uid), age=age, **data)

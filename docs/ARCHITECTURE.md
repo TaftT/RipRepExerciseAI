@@ -13,7 +13,7 @@ flowchart TD
     understand -->|"only reports what the user can do"| feedback
     understand -->|"workout request"| constraints
     feedback["record feedback<br/>CODE: match exercise names, store reports,<br/>reply with the new range"]
-    constraints["build constraints<br/>CODE: owned equipment only, bench rule, body area,<br/>injury filter (shoulder, knee, lower back),<br/>difficulty guard, ability ranges from reports,<br/>fixed no-diagnosis note if a diagnosis was asked"]
+    constraints["build constraints<br/>CODE: owned equipment only, bench rule, body area,<br/>injury filter (shoulder, knee, lower back, upper back, whole back, arms, groin, hips),<br/>difficulty guard, ability ranges from reports,<br/>fixed no-diagnosis note if a diagnosis was asked"]
     constraints --> plan
     plan["plan<br/>LLM chooses exercises, levels,<br/>reps or seconds, tempo, rests"]
     plan -->|"tool call"| tools

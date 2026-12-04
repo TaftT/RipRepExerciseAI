@@ -626,3 +626,16 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: wrote the module, the tests, and fixed the rounding.
 - Me: approved the field list, the injury areas, and the age rule.
+
+## Step 12f (website connection, step 3d): more injury areas, goals, and equipment
+**What we did:** At my request the AI form got more choices. Equipment grew from 14 to 42 types in four groups, goals from 7 to 12 (lose weight, general fitness, flexibility, balance, cardiovascular health added), and injury areas from 3 to 8: **upper back, whole back, arms, groin, hips** joined shoulder, knee, and lower back. Wrist, elbow, ankle, neck, and feet were left out on purpose (see below).
+
+**How it works:** The five new areas have no RepDB safe tag, so their rule uses RepDB's muscle lists: "go easy" drops exercises where the area's muscles are primary movers, "avoid" drops any exercise that lists them; the whole back also needs the lower-back safe tag for "avoid", like the lower back. Counts of the 701 exercises left: go easy / avoid: arms 579 / 391, groin 679 / 654, upper back 590 / 496, hips 454 / 362, whole back 549 / 214. The Mongo index gained `primary_muscles` as a filter field and `ensure_index` now updates an existing index. The refusal text, aliases ("arm", "hip", "upper back", "whole back"), the evaluation's own restated rules (`INJURY_RULES`), and the RipRep rules and form were all updated. Equipment names are checked in the form (the rules only cap the list at 50), goals in the rules.
+
+**Why not the other five areas:** RepDB has no safe tag for wrist, elbow, ankle, neck, or feet, and muscle lists do not capture weight-bearing or impact (a forearm rule for the wrist would still allow push-ups and planks). I proposed rough proxies (grip-focus tags, exercise text keywords, impact categories); the decision was to do the five strongest only.
+
+**How it was tested (real results):** exerciseAI: 281 tests pass (2 deselected because they need Golem or fail without my changes). New tests compute each area's allowed set from the raw data with the rule written in the test, check that avoid keeps strictly fewer exercises than go easy, check the reasons, the aliases, and that Chroma equals the Python mirror for all new areas and a three-area combination. `check_mongo.py`: Atlas returned exactly the exercises the Python rules allow in all 17 constraint sets, and the top 8 matched Chroma in 10 of 10. RipRep: 297 unit tests and 84 of 84 rules tests pass. Five new evaluation cases (E19a to E19e, one per area, now 51 cases) are written but **not run**: Golem needs the Tailnet.
+
+**AI vs. my contribution:**
+- AI: wrote the rules, tests, form changes, and docs.
+- Me: asked for these areas, goals, and equipment, picked the five strongest, and approved each rules deploy.

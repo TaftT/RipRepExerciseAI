@@ -15,11 +15,21 @@ CASES = {
     "knee go easy": make_constraints(equipment=[], injuries=[Injury("knee", "go_easy")]),
     "lower back avoid": make_constraints(injuries=[Injury("lower_back", "avoid")]),
     "shoulder avoid + upper": make_constraints(body_area="upper", injuries=[Injury("shoulder", "avoid")]),
+    "arms go easy": make_constraints(injuries=[Injury("arms", "go_easy")]),
+    "arms avoid": make_constraints(injuries=[Injury("arms", "avoid")]),
+    "groin avoid": make_constraints(injuries=[Injury("groin", "avoid")]),
+    "upper back go easy": make_constraints(injuries=[Injury("upper_back", "go_easy")]),
+    "upper back avoid": make_constraints(injuries=[Injury("upper_back", "avoid")]),
+    "hips go easy": make_constraints(injuries=[Injury("hips", "go_easy")]),
+    "hips avoid + arms go easy": make_constraints(injuries=[Injury("hips", "avoid"), Injury("arms", "go_easy")]),
+    "back go easy": make_constraints(injuries=[Injury("back", "go_easy")]),
+    "back avoid": make_constraints(injuries=[Injury("back", "avoid")]),
     "bench, advanced": make_constraints(equipment=["bench", "barbell"], difficulties=("advanced",), experience="advanced"),
 }
 
 
 def main() -> None:
+    store_mongo.ensure_index()
     exercises = {e["id"]: corpus.metadata(e) for e in corpus.load_exercises()}
     coll = store_mongo.collection()
     bad = 0

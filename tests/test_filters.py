@@ -42,7 +42,7 @@ def test_equipment_mapping():
     assert equipment_values(["bands"], known_equipment())[0] == ["bodyweight", "loop_band", "resistance_band"]
 
 
-@pytest.mark.parametrize("area", ["wrist", "elbow", "ankle", "hip", "neck", "back", "hoverboard"])
+@pytest.mark.parametrize("area", ["wrist", "elbow", "ankle", "neck", "feet", "hoverboard"])
 def test_unsupported_injury_fails_safely(area):
     with pytest.raises(UnsupportedInjury):
         make_injury(area, "avoid")
@@ -50,7 +50,9 @@ def test_unsupported_injury_fails_safely(area):
 
 @pytest.mark.parametrize("words, area", [
     ("lower back", "lower_back"), ("Lower Back", "lower_back"), ("lower-back", "lower_back"), ("lower_back", "lower_back"),
-    ("low back", "lower_back"), ("lumbar", "lower_back"), ("knees", "knee"), ("Shoulder", "shoulder")])
+    ("low back", "lower_back"), ("lumbar", "lower_back"), ("knees", "knee"), ("Shoulder", "shoulder"),
+    ("arm", "arms"), ("Arms", "arms"), ("forearm", "arms"), ("hip", "hips"), ("hips", "hips"), ("groin", "groin"),
+    ("upper back", "upper_back"), ("upper-back", "upper_back"), ("back", "back"), ("whole back", "back")])
 def test_area_words_map_to_supported_areas(words, area):
     assert make_injury(words, "avoid").area == area
 
@@ -68,6 +70,49 @@ def raw_allowed(muscles, tag, level, avoid_needs_tag=False):
         if ok:
             allowed.add(e["id"])
     return allowed
+
+
+def raw_allowed_untagged(muscles, level, tag=None, avoid_needs_tag=False):
+    """Allowed ids for an area without a safe tag, worked out from the raw data: go easy drops exercises where the
+    muscles are primary movers; avoid drops any exercise that lists them (and, for the whole back, needs the tag)."""
+    allowed = set()
+    for e in corpus.load_exercises():
+        primary = set(corpus.as_list(e.get("primary_muscles")))
+        if level == "go_easy":
+            ok = not (primary & muscles)
+        else:
+            ok = not (muscles_of(e) & muscles) and (not avoid_needs_tag or tag in corpus.as_list(e.get("tags")))
+        if ok:
+            allowed.add(e["id"])
+    return allowed
+
+
+UNTAGGED_AREAS = {
+    "arms": ({"biceps_brachii", "triceps_brachii", "brachialis", "brachioradialis", "forearm_flexors", "forearm_extensors", "forearms"}, None, False),
+    "groin": ({"adductors"}, None, False),
+    "upper_back": ({"rhomboids", "trapezius", "latissimus_dorsi"}, None, False),
+    "hips": ({"hip_flexors", "gluteus_medius", "gluteus_maximus", "adductors", "abductors"}, None, False),
+    "back": ({"rhomboids", "trapezius", "latissimus_dorsi", "erector_spinae", "quadratus_lumborum"}, "lower_back_safe", True),
+}
+
+
+@pytest.mark.parametrize("area", list(UNTAGGED_AREAS))
+def test_new_areas_match_the_raw_data_and_go_easy_is_looser_than_avoid(stored, area):
+    muscles, tag, needs_tag = UNTAGGED_AREAS[area]
+    easy = python_ids(stored, Constraints(injuries=(make_injury(area, "go_easy"),)))
+    avoid = python_ids(stored, Constraints(injuries=(make_injury(area, "avoid"),)))
+    assert easy == raw_allowed_untagged(muscles, "go_easy")
+    assert avoid == raw_allowed_untagged(muscles, "avoid", tag, needs_tag)
+    assert avoid < easy and 0 < len(avoid)  # strictly fewer exercises when avoiding, and some remain
+
+
+def test_new_area_reasons_say_why(stored):
+    curl = next(i for i, m in stored.items() if "biceps_brachii" in m["primary_muscles"])
+    row = next(i for i, m in stored.items() if "biceps_brachii" in m["secondary_muscles"] and "biceps_brachii" not in m["primary_muscles"])
+    easy, avoid = (Constraints(injuries=(make_injury("arm", level),)) for level in ("go_easy", "avoid"))
+    assert any("mainly works the arms" in r for r in easy.explain(stored[curl]))
+    assert easy.allows(stored[row]) and not avoid.allows(stored[row])  # secondary use: fine when going easy, not when avoiding
+    assert any("loads the arms" in r for r in avoid.explain(stored[row]))
 
 
 def test_knee_and_lower_back_counts_match_the_raw_data(stored):
@@ -110,6 +155,8 @@ def test_chroma_matches_python_mirror(collection, stored):
         Constraints(injuries=(make_injury("lower back", "go_easy"),)),
         Constraints(injuries=(make_injury("lower back", "avoid"),)),
         Constraints(injuries=(make_injury("knee", "avoid"), make_injury("lower back", "avoid"), make_injury("shoulder", "go_easy"))),
+        *(Constraints(injuries=(make_injury(area, level),)) for area in UNTAGGED_AREAS for level in ("go_easy", "avoid")),
+        Constraints(injuries=(make_injury("hips", "avoid"), make_injury("arms", "go_easy"), make_injury("knee", "go_easy"))),
         make_constraints(
             equipment=["dumbbell"],
             body_area="upper",

@@ -27,11 +27,13 @@ EQUIPMENT_SYNONYMS = {
     "no_equipment": (),
 }
 
-# Areas we can filter safely. Each needs RepDB's positive safe tag and a muscle list that really captures the
-# loading. "avoid" excludes every exercise that lists one of the muscles; for the lower back the muscle list alone
-# misses exercises (bent-over rows do not list the erector spinae), so "avoid" also requires the safe tag.
-# Wrist, elbow, ankle, hip, and neck are NOT defined: RepDB has no safe tag for them and muscle lists do not
-# capture weight-bearing or impact (a "wrist avoid" by forearm muscles would still allow push-ups and planks),
+# Areas we can filter safely. Knee, shoulder, and lower back each have RepDB's positive safe tag and a muscle list that
+# really captures the loading. "avoid" excludes every exercise that lists one of the muscles; for the lower back the
+# muscle list alone misses exercises (bent-over rows do not list the erector spinae), so "avoid" also requires the safe tag.
+# Arms, groin, upper back, hips, and back (whole) have no safe tag, but their load is a matter of which muscles work, which
+# RepDB lists: "go easy" excludes exercises where those muscles are primary movers; "avoid" excludes any exercise that lists
+# them, primary or secondary. Wrist, elbow, ankle, neck, and feet are NOT defined: RepDB has no safe tag for them and muscle
+# lists do not capture weight-bearing or impact (a "wrist avoid" by forearm muscles would still allow push-ups and planks),
 # so those fail safely instead of being guessed. See docs/SOURCES.md.
 INJURY_AREAS = {
     "shoulder": {
@@ -49,9 +51,34 @@ INJURY_AREAS = {
         "muscles": ("erector_spinae", "quadratus_lumborum"),
         "avoid_needs_tag": True,
     },
+    "arms": {
+        "tag": None,
+        "muscles": ("biceps_brachii", "triceps_brachii", "brachialis", "brachioradialis", "forearm_flexors", "forearm_extensors", "forearms"),
+        "avoid_needs_tag": False,
+    },
+    "groin": {"tag": None, "muscles": ("adductors",), "avoid_needs_tag": False},
+    "upper_back": {
+        "tag": None,
+        "muscles": ("rhomboids", "trapezius", "latissimus_dorsi"),
+        "avoid_needs_tag": False,
+    },
+    "hips": {
+        "tag": None,
+        "muscles": ("hip_flexors", "gluteus_medius", "gluteus_maximus", "adductors", "abductors"),
+        "avoid_needs_tag": False,
+    },
+    # The whole back: the upper-back muscles and the lower-back muscles, and "avoid" also needs the lower-back safe tag.
+    "back": {
+        "tag": "lower_back_safe",
+        "muscles": ("rhomboids", "trapezius", "latissimus_dorsi", "erector_spinae", "quadratus_lumborum"),
+        "avoid_needs_tag": True,
+        "go_easy_by": "primary",
+    },
 }
 AREA_ALIASES = {
     "lower back": "lower_back", "low back": "lower_back", "lumbar": "lower_back", "lumbar spine": "lower_back",
+    "arm": "arms", "upper arm": "arms", "forearm": "arms", "hip": "hips", "adductor": "groin",
+    "upper back": "upper_back", "mid back": "upper_back", "whole back": "back", "back": "back",
 }
 INJURY_LEVELS = ("go_easy", "avoid")
 
@@ -115,8 +142,13 @@ def _any_of(conditions: list[dict]) -> dict:
     return conditions[0] if len(conditions) == 1 else {"$or": conditions}
 
 
-def _muscle_free(area: dict) -> dict:
-    return _all_of([{"muscles": {"$not_contains": m}} for m in area["muscles"]])
+def _muscle_free(area: dict, field: str = "muscles") -> dict:
+    return _all_of([{field: {"$not_contains": m}} for m in area["muscles"]])
+
+
+def _go_easy_by_primary(area: dict) -> bool:
+    """Areas without a safe tag go easy by primary muscles only; tagged areas allow tagged exercises."""
+    return area["tag"] is None or area.get("go_easy_by") == "primary"
 
 
 @dataclass(frozen=True)
@@ -142,6 +174,8 @@ class Constraints:
                 conditions.append(_muscle_free(area))
                 if area["avoid_needs_tag"]:
                     conditions.append({"tags": {"$contains": area["tag"]}})
+            elif _go_easy_by_primary(area):
+                conditions.append(_muscle_free(area, "primary_muscles"))
             else:
                 conditions.append(_any_of([{"tags": {"$contains": area["tag"]}}, _muscle_free(area)]))
         return _all_of(conditions) if conditions else None
@@ -160,9 +194,12 @@ class Constraints:
         for injury in self.injuries:
             area = INJURY_AREAS[injury.area]
             uses_area = any(m in meta["muscles"] for m in area["muscles"])
-            tagged = area["tag"] in meta["tags"]
+            tagged = area["tag"] is not None and area["tag"] in meta["tags"]
             level = injury.level.replace("_", " ")
-            if uses_area and not (injury.level == "go_easy" and tagged):
+            if injury.level == "go_easy" and _go_easy_by_primary(area):
+                if any(m in meta["primary_muscles"] for m in area["muscles"]):
+                    reasons.append(f"mainly works the {area_name(injury.area)} (injury level: {level})")
+            elif uses_area and not (injury.level == "go_easy" and tagged):
                 reasons.append(f"loads the {area_name(injury.area)} (injury level: {level})")
             elif injury.level == "avoid" and area["avoid_needs_tag"] and not tagged:
                 reasons.append(f"is not marked safe for the {area_name(injury.area)} (injury level: {level})")
