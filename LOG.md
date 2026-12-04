@@ -639,3 +639,16 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: wrote the rules, tests, form changes, and docs.
 - Me: asked for these areas, goals, and equipment, picked the five strongest, and approved each rules deploy.
+
+## Step 12g (website connection, step 4a): Generate (RipRep repo, branch feat/ai-workouts)
+**What we did:** The `/ai` page can now send a request to the AI server and show the workout. New in RipRep: `lib/ai-client.ts` (the request, with the person's Firebase ID token), `lib/ai-result.ts` (reads the reply with the F22 import reader and checks each move by name), `components/useKnownMoves.ts` (built-in, device, own, and public moves, the same sources the import page uses), and `components/AiWorkoutPanel.tsx` (message box, Generate button, result preview). The preview lists the steps and says which moves are not in the app yet. Start now and Save come next.
+
+**How it works:** `requestWorkout` checks the message (not empty, at most 1000 characters), sends `POST {NEXT_PUBLIC_AI_API_URL}/api/workout` (default `http://localhost:8000`) with `Authorization: Bearer <ID token>`, and turns every failure into a plain sentence: 401 asks to sign in again; 404, 422, and 429 show the server's own text (profile missing, birth date missing, limit reached); anything else, a network failure, or a reply that is not a workout list says the builder cannot be reached. The server's internal error text is never shown. A refusal from the agent (empty workout list) shows the agent's own message. A workout goes through `parseWorkouts` and `planWorkouts`; steps whose move name is not known are listed, so a missing import is visible.
+
+**How it was tested (real results):** 8 new unit tests (request and headers, bad messages stopped before sending, each status, a failed network or token, reply shapes; the reader with known and unknown moves, refusals, and unusable workouts). RipRep: 306 unit tests and `tsc` pass; `/ai` returns 200. **Not yet run end to end**: that needs the Tailnet for Golem, so the first real generated workout is still to be checked by eye.
+
+**Open:** the production Content-Security-Policy `connect-src` in `firebase.json` still has to allow the deployed server address; it only matters once the server is hosted.
+
+**AI vs. my contribution:**
+- AI: wrote the client, the reader glue, the panel, and the tests.
+- Me: asked for Generate, confirmed the moves were imported, and will run the first real request.
