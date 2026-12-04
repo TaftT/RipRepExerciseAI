@@ -663,3 +663,16 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: wrote the stash, the route and editor changes, and the tests.
 - Me: asked for the editor instead of a preview, and for the longer wait text.
+
+## Step 12i (website connection, step 4c): try it before saving, and pictures (RipRep repo, branch feat/ai-workouts)
+**What we did:** At my request, a generated workout can be tried before it is saved, and its pictures show. The editor (`/builder?ai=1`) has a "Try it first" button that opens the player (`/ai/try`) with the steps as they are now. The server now adds RepDB's picture URL (`imageUrl`) to each move step, and the editor shows a small picture on each step and the player shows it large.
+
+**How it works:** "Try it first" stashes the edited steps in this tab and opens the existing player with a new `trial` mode: the run is not recorded in the history or the community counts, the finish screen says it was a practice run, saving copies is hidden, and Back returns to the editor, which reads the stash again so edits are kept. Pictures: `lib/ai-result.ts` matches each step's picture to the person's move by name and flags it (`hasImage`); `lib/external-images.ts` accepts only addresses under `https://raw.githubusercontent.com/RepDB/exercise-dataset/` that end in an image type, keeps them for the draft only, and `loadMoveImage` checks that list first. So the generated workout cannot show a stranger's picture, and an anonymous URL typed into the stash is dropped on reading. Pictures are not saved with the workout, because the app keeps move pictures in a separate, moderated store; a saved copy shows none.
+
+**How it was tested (real results):** exerciseAI: 283 tests pass (new: each move step carries the picture and rests do not; the committed JSON schema was regenerated and its test passes). RipRep: 315 unit tests pass (new: the picture allowlist with 11 bad addresses, the registry, the loader returning a registered picture before any database lookup, name matching and flagging, and the draft dropping non-RepDB pictures on reading); `tsc` and Prettier pass; `/ai`, `/ai/try`, and `/builder?ai=1` return 200. **Not clicked through** in a browser by me, and no Playwright test yet. The server must be restarted to send `imageUrl`.
+
+**Limits:** Pictures come from RepDB's GitHub at the pinned commit (`--image-base` in `export_moves.py` points to your own host for production; the same base is used by the server through `moves.IMAGE_BASE`). Saved workouts have no pictures. The description of a generated workout is not kept when a normal account saves it (the editor only saves it for premade workouts), the paragraphs are.
+
+**AI vs. my contribution:**
+- AI: wrote the trial mode, the picture plumbing, the allowlist, the server field, and the tests.
+- Me: asked for trying before saving and for pictures, and will check them in the browser.

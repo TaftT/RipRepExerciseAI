@@ -84,7 +84,8 @@ def test_cue_that_repeats_the_moves_own_tips_is_dropped():
 
 def test_timed_set_of_reps_mentions_its_tempo():
     items, total = expand([Item("crunches", "default", 2, seconds=30, tempo_s=3, rest_s=60)])
-    assert items[0] == {"id": "crunches", "move": "Crunches", "type": "seconds", "value": 30, "note": "About 3 s per rep."}
+    assert {k: v for k, v in items[0].items() if k != "imageUrl"} == {
+        "id": "crunches", "move": "Crunches", "type": "seconds", "value": 30, "note": "About 3 s per rep."}
     assert total == 120
 
 
@@ -242,3 +243,20 @@ def test_the_users_arrangement_reaches_the_exported_order(tmp_path):
     workout = result.to_json()["workouts"][0]
     assert [i["id"] for i in workout["items"] if "id" in i] == ["push-up"] * 2 + ["bodyweight-squat"] * 2 + ["plank"] * 2
     assert not any(p.startswith("Order:") for p in workout["paragraphs"])
+
+
+def prescription_facts():
+    from exerciseai import prescription
+
+    return prescription.facts()
+
+
+def test_each_move_step_carries_repdbs_picture_and_rests_do_not():
+    from exerciseai import moves
+
+    document = build_document("t", "d", ["p"], [Item("push-up", "default", 1, reps=10, tempo_s=4, rest_s=30)], meta={})
+    moves_only = [i for i in document["workouts"][0]["items"] if "move" in i]
+    expected = moves.image_url(prescription_facts()["push-up"])
+    assert expected.startswith("https://raw.githubusercontent.com/RepDB/exercise-dataset/") and "push-up" in expected
+    assert all(i["imageUrl"] == expected for i in moves_only)
+    assert all("imageUrl" not in i for i in document["workouts"][0]["items"] if "rest" in i)

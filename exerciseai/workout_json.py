@@ -12,7 +12,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from . import corpus, prescription
+from . import corpus, moves, prescription
 from .prescription import DEFAULT_TEMPO_S, SWITCH_S, Item
 
 CIRCUIT_MAX = 5  # most moves in one circuit; a longer run of equal-set moves is split into balanced circuits
@@ -40,6 +40,7 @@ class MoveItem(BaseModel):
     value: int
     note: str | None = None
     section: Literal["warmup", "cooldown"] | None = None  # omitted for the main block
+    imageUrl: str | None = None  # RepDB's picture of the move; omitted when it has none
 
 
 class RestItem(BaseModel):
@@ -172,6 +173,9 @@ def expand(plan: list[Item], arrangement: str | None = None) -> tuple[list[dict]
             note = _note(item, exercise, side.capitalize() if side else None)
             if note:
                 entry["note"] = note
+            picture = moves.image_url(exercise)
+            if picture:
+                entry["imageUrl"] = picture
             if section:
                 entry["section"] = section
             items.append(entry)
