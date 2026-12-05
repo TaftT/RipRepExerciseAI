@@ -692,3 +692,31 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: ran the evaluation, read the results, and wrote this entry.
 - Me: asked for the full run and the log.
+
+## Step 13: final report (Assignment 14) draft
+**What we did:** Ran the no-retrieval baseline on the same 51 cases and final code (`eval/results/20261204-133810-a4-baseline-51.md`), built the comparison (`eval/results/a4-comparison-agent-vs-baseline-51.md`), and drafted `report/assignment14-final-report.md` and its PDF (9 pages) from the Assignment 13 report plus the website work (Mongo, server, RipRep flow, eight injury areas).
+
+**How it works:** Same method as Assignment 13: `run_eval.py --condition baseline --reps 3`, then `compare_eval.py`. The report copies its numbers from the saved summaries.
+
+**How it was tested (real results):** Baseline 27 of 153 runs passing every comparable check, agent 150 of 153; baseline 218 of 470 exercises not in RepDB (46.4%); workout cases 84 of 84 against 0 of 84. `uv run pytest -q`: 284 passed, 1 failed (`test_error_kinds_and_trace_findings`, already failing before the website work). The PDF builder's accessibility checks passed.
+
+**Open before submitting:** I have to review and edit the draft, check the claims in section 7 against what I did myself, create the `final` Git tag, and submit `assignment14-final-report.pdf`.
+
+**AI vs. my contribution:**
+- AI: ran the baseline, wrote the draft and this entry.
+- Me: asked for the report; still to do: review, edit, tag, submit.
+
+## Step 14: Gemini chat slice (toward hosting)
+**What we did:** Started getting the server ready to host. Hosting plan: Google Cloud Run, Gemini for chat, and Gemini embeddings (re-embedded into Atlas) so the live site does not need Golem or the Tailnet. This step only checks that the agent runs on Gemini chat. Ran `check_gemini.py`, then 11 of the fixed cases (E1, E3a, E4, E5, E7, E11a, E11d, E17b, E19b, A2, A6), 1 repetition each, with `--provider gemini` (gemini-3.1-flash-lite). Embeddings still came from Golem.
+
+**How it works:** The LLM wrapper already supported a Gemini provider through its OpenAI-compatible endpoint. `gemini-embedding-2` returns 3072 dimensions by default but accepts `dimensions=768`, which matches the current Atlas index shape; the corpus still has to be re-embedded because query and document vectors must come from the same model (Step B).
+
+**How it was tested (real results):**
+- `check_gemini.py`: chat, tool calling, JSON-only reply, embeddings (3072 and 768 dimensions) all ok.
+- Slice (`eval/results/20261205-135453-a4-gemini-slice.md`): 10 of 11 runs passed every check. The one failure is A2 (chat says "my shoulder is fine" and the stored shoulder limit is lifted), the documented limitation from Step 11, same as on Golem.
+- 163,958 tokens in total; answered runs (7): median 22,305 tokens and 31 s (Golem full run: about 26,083 tokens and 12 s). 0 runs stopped at a limit, 0 validation retries.
+- Limits: 1 repetition, 11 cases, so this shows the agent runs on Gemini and is not a pass rate. Part of the extra latency may come from the Golem embeddings; not investigated.
+
+**AI vs. my contribution:**
+- AI: ran the smoke test and the slice, read the results, wrote this entry.
+- Me: chose Cloud Run and Gemini embeddings, picked the slice, confirmed Golem was reachable.
