@@ -735,3 +735,16 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: wrote the provider setting, the Gemini ingest and the comparison script, ran them, wrote this entry.
 - Me: chose Gemini embeddings in a new collection beside the old one, and brought Golem back for the comparison.
+
+## Step 16: shared state for the hosted server (Firestore limiter and feedback store)
+**What we did:** Prepared the server for more than one instance. Decisions: shared state in Firestore (not Atlas); no run traces when hosted; free-tier Gemini (so the 4.5 s call spacing stays). Added `server/firestore_state.py` with a Firestore limiter and a Firestore feedback store, an optional trace (`trace_dir=None`), and a Cloud Run credentials fallback.
+
+**How it works:** The in-memory `Limiter` keeps its counts per process, and `JsonFileFeedbackStore` writes to local disk; on Cloud Run both would be wrong (several instances) or lost (temporary disk). `FirestoreLimiter` keeps `aiUsage/{uid}` = day, count, busy_until and claims a request in a transaction; the decision is a plain function (`next_usage`): busy until a time that expires after 360 s, 20 per UTC day. `FirestoreFeedbackStore` keeps `aiAgentState/{pseudonymous id}` = records and last plan behind the existing `FeedbackStore` interface; the parsing of stored records and plans was moved into shared functions in `feedback.py` so both stores skip damaged data the same way. `run_agent(trace_dir=None)` writes no trace (traces hold the user's message). `_app()` uses Application Default Credentials when `K_SERVICE` is set (Cloud Run), so no key file is needed there. `server/main.py` uses all of this when `SERVER_STATE=firestore`; the default is unchanged. Firestore's catch-all rule denies browsers on the new collections; the Admin SDK bypasses rules.
+
+**How it was tested (real results):** 9 new unit tests (first request and busy mark, refusal while busy, busy mark expiring, the daily cap and next-day reset, `finish` keeping the count, feedback store round trip, the newest 200 reports kept, damaged data and bad ids, no trace file with `trace_dir=None`). `uv run pytest -q`: 293 passed, 1 failed (`test_error_kinds_and_trace_findings`, failing before this work). Local `server.main` imports.
+- **Not tested:** the Firestore transaction and stores against real Firestore (the tests use a fake), and the Cloud Run credentials path.
+- **Open:** the `firestore.rules` on the checked-out RipRep branch has no `aiProfiles` rule (the catch-all denies it); to check before deploying.
+
+**AI vs. my contribution:**
+- AI: wrote the Firestore state module, the refactor, the optional trace, the credentials fallback, and the tests.
+- Me: chose Firestore, no hosted traces, and the free-tier Gemini setup.

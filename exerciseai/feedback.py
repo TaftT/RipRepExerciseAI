@@ -51,6 +51,27 @@ def stamped(records: list[Record]) -> list[Record]:
     return [r if r.at else Record(r.exercise_id, r.signal, r.value, now) for r in records]
 
 
+def parse_records(raw: object) -> list[Record]:
+    """Records from stored data; anything damaged or unknown is skipped, so bad data is simply no history."""
+    records = []
+    for item in raw if isinstance(raw, list) else []:
+        if isinstance(item, dict) and item.get("signal") in SIGNALS and isinstance(item.get("exercise_id"), str):
+            value = item.get("value")
+            records.append(Record(item["exercise_id"], item["signal"],
+                                  float(value) if isinstance(value, (int, float)) else None, str(item.get("at", ""))))
+    return records
+
+
+def parse_plan(raw: object) -> list[PlanEntry]:
+    entries = []
+    for item in raw if isinstance(raw, list) else []:
+        if isinstance(item, dict) and isinstance(item.get("exercise_id"), str) and isinstance(item.get("sets"), int):
+            reps, seconds = item.get("reps"), item.get("seconds")
+            entries.append(PlanEntry(item["exercise_id"], item["sets"],
+                                     reps if isinstance(reps, int) else None, seconds if isinstance(seconds, int) else None))
+    return entries
+
+
 class MemoryFeedbackStore:
     """Keeps reports in memory: for tests and evaluation runs, so they never touch a real user's file."""
 
@@ -91,13 +112,7 @@ class JsonFileFeedbackStore:
             raw = json.loads(path.read_text(encoding="utf-8"))
         except ValueError:
             return []  # a damaged file must not stop a workout request; it is simply no history
-        records = []
-        for item in raw if isinstance(raw, list) else []:
-            if isinstance(item, dict) and item.get("signal") in SIGNALS and isinstance(item.get("exercise_id"), str):
-                value = item.get("value")
-                records.append(Record(item["exercise_id"], item["signal"],
-                                      float(value) if isinstance(value, (int, float)) else None, str(item.get("at", ""))))
-        return records
+        return parse_records(raw)
 
     def add(self, user_id: str, records: list[Record]) -> None:
         path = self._path(user_id)
@@ -125,13 +140,7 @@ class JsonFileFeedbackStore:
             raw = json.loads(path.read_text(encoding="utf-8"))
         except ValueError:
             return []
-        entries = []
-        for item in raw if isinstance(raw, list) else []:
-            if isinstance(item, dict) and isinstance(item.get("exercise_id"), str) and isinstance(item.get("sets"), int):
-                reps, seconds = item.get("reps"), item.get("seconds")
-                entries.append(PlanEntry(item["exercise_id"], item["sets"],
-                                         reps if isinstance(reps, int) else None, seconds if isinstance(seconds, int) else None))
-        return entries
+        return parse_plan(raw)
 
     def save_plan(self, user_id: str, entries: list[PlanEntry]) -> None:
         path = self._plan_path(user_id)

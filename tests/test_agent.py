@@ -465,3 +465,9 @@ def test_longer_workouts_get_more_rounds_and_tokens():
     short, mid, long = run_limits(30), run_limits(45), run_limits(60)
     assert short[0] == MAX_TOOL_ROUNDS and mid[0] == MAX_TOOL_ROUNDS + 2 and long[0] == MAX_TOOL_ROUNDS + 4
     assert MAX_RUN_TOKENS < short[1] < mid[1] < long[1] == 120_000
+
+
+def test_no_trace_is_written_when_trace_dir_is_none(tmp_path):
+    result = run_agent("morgan", "a workout", trace_dir=None, feedback_store=MemoryFeedbackStore(),
+                       understand_fn=understood(intent="out_of_scope"))
+    assert result.trace_path is None and not list(tmp_path.iterdir())

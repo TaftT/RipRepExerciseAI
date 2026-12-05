@@ -538,7 +538,7 @@ def run_agent(
     *,
     understand_fn: Callable | None = None,
     plan_fn: Callable | None = None,
-    trace_dir: Path = TRACE_DIR,
+    trace_dir: Path | None = TRACE_DIR,  # None: write no trace (the hosted server keeps no copy of user messages)
     on_event: Callable[[dict], None] | None = None,
     feedback_store: FeedbackStore | None = None,
     profile: Profile | None = None,
@@ -564,5 +564,5 @@ def run_agent(
         ctx.user_message = message[:200] + " [truncated in trace]"
     else:
         state = build_graph(ctx).invoke(initial, config={"recursion_limit": 80})
-    path = write_trace(ctx, state, state["answer"], state["outcome"], trace_dir)
+    path = write_trace(ctx, state, state["answer"], state["outcome"], trace_dir) if trace_dir is not None else None
     return AgentResult(state["answer"], state["outcome"], path, ctx.total_tokens, round(time.monotonic() - ctx.started, 2), ctx.events, ctx.document)

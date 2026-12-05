@@ -21,9 +21,15 @@ load_dotenv()
 @lru_cache(maxsize=1)
 def _app() -> firebase_admin.App:
     path = os.getenv("FIREBASE_SERVICE_ACCOUNT_PATH", "").strip()
+    if not path and os.getenv("K_SERVICE"):  # on Cloud Run: use the service's own identity, no key file
+        return firebase_admin.initialize_app(credentials.ApplicationDefault())
     if not path:
         raise RuntimeError("FIREBASE_SERVICE_ACCOUNT_PATH is not set (path to the service-account key, kept outside the repo)")
     return firebase_admin.initialize_app(credentials.Certificate(path))
+
+
+def db():
+    return firestore.client(_app())
 
 
 def verify_token(token: str) -> str:
