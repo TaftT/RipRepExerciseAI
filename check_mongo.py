@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from exerciseai import corpus, store, store_mongo
+from exerciseai import config, corpus, store, store_mongo
 from exerciseai.filters import Injury, make_constraints
 
 # Queries are the stored vectors of these exercises, so the check needs no embedding server.
@@ -45,6 +45,10 @@ def main() -> None:
         bad += not ok
         print(f"filter {'ok ' if ok else 'BAD'} {name}: mirror allows {len(expected)}, Atlas returned {len(got)}"
               + ("" if ok else f" (only mirror: {len(expected - got)}, only Atlas: {len(got - expected)})"))
+    if config.EMBEDDING_PROVIDER != "golem":
+        print("top-8 comparison with Chroma skipped: Chroma holds Golem vectors (use compare_embeddings.py)")
+        print("ALL MATCH" if not bad else f"{bad} differences")
+        return
     chroma = store.open_collection()
     for exercise_id in QUERY_IDS:
         record = coll.find_one({"_id": exercise_id})

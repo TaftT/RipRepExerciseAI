@@ -10,8 +10,11 @@ from pymongo.operations import SearchIndexModel
 
 from . import config, corpus, embeddings
 
-COLLECTION_NAME = "exercises"
-INDEX_NAME = "exercise_vectors"
+# The Gemini vectors live next to the Golem ones, in their own collection, index, and metadata record.
+SUFFIX = "" if config.EMBEDDING_PROVIDER == "golem" else f"_{config.EMBEDDING_PROVIDER}"
+COLLECTION_NAME = f"exercises{SUFFIX}"
+INFO_NAME = f"exercises_info{SUFFIX}"
+INDEX_NAME = f"exercise_vectors{SUFFIX}"
 _verified = False
 FILTER_FIELDS = ("equipment", "body_part", "difficulty", "tags", "muscles", "primary_muscles")  # fields a `where` may use
 
@@ -78,7 +81,7 @@ def ensure_index(timeout_s: int = 300) -> None:
 def check() -> None:
     expected = {"corpus_sha256": corpus.corpus_sha256(), "embedding_model": config.EMBEDDING_MODEL,
                 "vector_dimensions": embeddings.DIMENSIONS, "derived_rules": corpus.DERIVED_RULES_VERSION}
-    info = collection().database["exercises_info"].find_one({"_id": "ingest"}) or {}
+    info = collection().database[INFO_NAME].find_one({"_id": "ingest"}) or {}
     for field, value in expected.items():
         if info.get(field) != value:
             raise RuntimeError(f"Mongo collection metadata mismatch for {field}; rerun ingest.py --to-mongo")

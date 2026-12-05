@@ -720,3 +720,18 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: ran the smoke test and the slice, read the results, wrote this entry.
 - Me: chose Cloud Run and Gemini embeddings, picked the slice, confirmed Golem was reachable.
+
+## Step 15: Gemini embeddings in a separate Atlas collection
+**What we did:** Added an `EMBEDDING_PROVIDER` setting (`golem` default, or `gemini`) and embedded all 701 exercises with `gemini-embedding-2` (768 dimensions) into a new Atlas collection `exercises_gemini` with its own index (`exercise_vectors_gemini`) and metadata record. The old Golem collection and Chroma are untouched. Wrote `compare_embeddings.py` to compare retrieval between the two.
+
+**How it works:** `config.py` picks the embedding endpoint, key, and model by provider. `embeddings.py` sends `dimensions=768` for Gemini and drops EmbeddingGemma's task prefixes (Gemini rows also come back without an `index` field, so they are used in order). `store_mongo.py` adds a `_gemini` suffix to the collection, index, and info names. `ingest.py --to-mongo` with `EMBEDDING_PROVIDER=gemini` embeds the corpus texts (batches of 32, 4.5 s apart, waiting and retrying on 429) instead of copying Chroma's vectors. Chroma still holds Golem vectors and refuses to open under Gemini (its model-name check), which keeps evaluation on Golem by default. `compare_embeddings.py` runs in two passes because one process uses one provider: `--save` stores Golem's top 8 from Chroma, `--compare` queries the Gemini collection.
+
+**How it was tested (real results):**
+- `check_mongo.py` on the Gemini collection: filters agree with the Python rules for all 17 constraint sets (for example knee avoid 142 of 701, bench plus advanced 18). The top-8 check against Chroma is skipped for Gemini because Chroma has different vectors.
+- `compare_embeddings.py`: 12 queries, each with no limits and with a knee-avoid bodyweight filter (24 lists). Mean top-8 overlap with Golem 5.4 of 8; same first result 17 of 24. Clear queries match closely (kettlebell swing: same top 4; pull-up 7 of 8). On "lower body strength" Gemini returns squats where Golem's top result is `superman`. Vague queries differ most ("cardio jumping" with the filter: 2 of 8).
+- `uv run pytest -q`: 284 passed, 1 failed (`test_error_kinds_and_trace_findings`, failing before this work).
+- Limits: overlap is not relevance (no hand labels); the agent was not run end to end with Gemini embeddings and `VECTOR_STORE=mongo`; the full 51-case evaluation on Gemini chat plus embeddings is still to do.
+
+**AI vs. my contribution:**
+- AI: wrote the provider setting, the Gemini ingest and the comparison script, ran them, wrote this entry.
+- Me: chose Gemini embeddings in a new collection beside the old one, and brought Golem back for the comparison.

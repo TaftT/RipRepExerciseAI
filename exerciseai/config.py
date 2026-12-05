@@ -1,7 +1,8 @@
 """Settings loaded from the environment (.env is gitignored).
 
-LLM_PROVIDER picks the chat model: "golem" (default) or "gemini". Embeddings always use Golem, because the
-stored vectors were made with EmbeddingGemma; changing the embedding model means re-ingesting the corpus.
+LLM_PROVIDER picks the chat model: "golem" (default) or "gemini". EMBEDDING_PROVIDER picks the embedding model the
+same way. Stored vectors belong to one embedding model, so the Chroma collection (Golem) and the Gemini Atlas
+collection are separate; changing the embedding model means re-embedding the corpus.
 """
 
 import os
@@ -28,10 +29,18 @@ else:
 # minute: spacing calls 4.5 s apart ended the errors); Golem has no such limit. Override with LLM_MIN_INTERVAL_S.
 MIN_CALL_INTERVAL_S = float(os.getenv("LLM_MIN_INTERVAL_S", "4.5" if PROVIDER == "gemini" else "0"))
 
-# The Golem gateway serves embeddings through the same OpenAI-compatible API.
-EMBEDDING_BASE_URL = os.getenv("EMBEDDING_BASE_URL", GOLEM_BASE_URL).rstrip("/")
-EMBEDDING_API_KEY = GOLEM_API_KEY
-EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "EmbeddingGemma-2")
+# Golem serves embeddings through the same OpenAI-compatible API. Gemini embeddings are asked for 768 dimensions.
+EMBEDDING_PROVIDER = os.getenv("EMBEDDING_PROVIDER", "golem").strip().lower()
+if EMBEDDING_PROVIDER == "golem":
+    EMBEDDING_BASE_URL = os.getenv("EMBEDDING_BASE_URL", GOLEM_BASE_URL).rstrip("/")
+    EMBEDDING_API_KEY = GOLEM_API_KEY
+    EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "EmbeddingGemma-2")
+elif EMBEDDING_PROVIDER == "gemini":
+    EMBEDDING_BASE_URL = os.getenv("GEMINI_LLM_BASE_URL", "").rstrip("/")
+    EMBEDDING_API_KEY = os.getenv("GEMINI_LLM_API_KEY", "")
+    EMBEDDING_MODEL = os.getenv("GEMINI_LLM_EMBEDDING_MODEL", "")
+else:
+    raise ValueError(f"EMBEDDING_PROVIDER must be 'golem' or 'gemini', not {EMBEDDING_PROVIDER!r}")
 
 # Which vector store answers exercise searches: "chroma" (local, default, used by tests and evaluation) or "mongo".
 VECTOR_STORE = os.getenv("VECTOR_STORE", "chroma").strip().lower()
