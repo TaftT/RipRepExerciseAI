@@ -748,3 +748,19 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: wrote the Firestore state module, the refactor, the optional trace, the credentials fallback, and the tests.
 - Me: chose Firestore, no hosted traces, and the free-tier Gemini setup.
+
+## Step 17: full 51-case pass on the hosted configuration (Gemini chat and embeddings, Atlas)
+**What we did:** Ran all 51 fixed cases, 1 repetition each, with Gemini for chat (gemini-3.1-flash-lite) and for embeddings (`gemini-embedding-2`, 768 dimensions), searching the Atlas `exercises_gemini` collection (`EMBEDDING_PROVIDER=gemini VECTOR_STORE=mongo run_eval.py --provider gemini --reps 1`). About 40 minutes.
+
+**How it works:** Same harness as before; the checks are computed from the exported workout JSON and the raw RepDB data, not from the agent's validator. No harness change was needed: `store.search` already switches to Atlas when `VECTOR_STORE=mongo`.
+
+**How it was tested (real results):** `eval/results/20261205-145901-a4-gemini-full-51-rep1.md`.
+- 50 of 51 runs passed every check. The one failure is A2 (chat says "my shoulder is fine" and the stored shoulder go-easy limit is lifted), the documented limitation, same as on Golem.
+- `injury` 13 of 14; citations 33/33, values in bounds 33/33, equipment subset 27/27, no leak 5/5, termination 51/51. E19a to E19e passed. 0 runs stopped at a limit, 0 validation retries. E9 ordering passed (work easier 224 s, default 280 s, harder 387 s).
+- 891,723 tokens in total; answered runs (33): median 23,716 tokens and 28 s (Golem full run: about 26,083 tokens and 12 s).
+- Limits: 1 repetition, so this shows the configuration works and is not a pass rate comparable to the 150/153 Golem run. The header says code version `65ec7a5`, but the run started on `f108b93`; the summary reads the commit when it is written, and the Firestore changes in `65ec7a5` do not touch the evaluation. The summary does not name the store; Chroma refuses to open under Gemini embeddings, so the run could only have used the Atlas Gemini collection, but I did not check a trace.
+- Not done: the 3-repetition run.
+
+**AI vs. my contribution:**
+- AI: ran the evaluation in the background, read the results, wrote this entry.
+- Me: asked for a 1-repetition pass over all 51 cases first.
