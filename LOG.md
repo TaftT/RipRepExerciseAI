@@ -764,3 +764,18 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: ran the evaluation in the background, read the results, wrote this entry.
 - Me: asked for a 1-repetition pass over all 51 cases first.
+
+## Step 18: first Cloud Run deploy
+**What we did:** Put the workout server on Google Cloud Run in project `riprepfit` (region us-central1, service `exerciseai-server`). Billing had to be switched on first (the project was on the free Spark plan; it is now on Blaze). Added a Dockerfile, `.dockerignore`, `.gcloudignore`, and `deploy/deploy.ps1`; then turned off the API documentation pages on the hosted server and redeployed.
+
+**How it works:** Cloud Build builds the image from the Dockerfile (Python 3.12, pinned `uv`, locked non-dev dependencies, only `exerciseai/`, `server/`, and `data/raw/` copied in; the image is private and the RepDB data is not in Git). It starts `uvicorn server.main:app` with `SERVER_STATE=firestore`, `VECTOR_STORE=mongo`, Gemini for chat and embeddings. `deploy.ps1` (run by me from PowerShell) enables the services, creates a service account `exerciseai-server` with only Firestore access (`roles/datastore.user`, no key file), stores the four secrets from `.env` in Secret Manager (readable only by that account), and deploys with a 300 s timeout, at most 2 instances, 4 concurrent requests, 1 GiB, and CORS limited to `riprepfit.web.app` and `riprepfit.firebaseapp.com`. `.gcloudignore` is needed because without it gcloud would follow `.gitignore` and leave `data/raw` out of the upload. `create_app(docs=False)` removes `/docs`, `/redoc`, and `/openapi.json`; `server/main.py` sets it for the hosted setup. A first run of the script stopped because `MONGODB_DB` is optional (the config defaults it); the script now treats it that way.
+
+**How it was tested (real results):**
+- Before deploying, the server and agent imported from a copy holding only the folders in the image, and the exercise list loaded (701 exercises). `uv sync --frozen --no-dev --no-install-project` resolves.
+- Live service: `/api/health` 200 (0.45 s); `POST /api/workout` with no token 401 and with a fake token 401; a CORS preflight from `riprepfit.web.app` is allowed and from another site refused (400); startup log clean. After the redeploy (revision 00002): `/docs`, `/redoc`, `/openapi.json` return 404, health 200, no-token 401.
+- Unit tests: 294 passed, 1 failed (`test_error_kinds_and_trace_findings`, failing before this work); the new test covers the documentation pages on and off.
+- **Not verified:** a real signed-in request (a fake token gets the same 401 as a credentials problem would, so the Firebase token check is still unproven on Cloud Run); Atlas access from Cloud Run (needs `0.0.0.0/0` in Atlas Network Access); Firestore reads and writes on the live server; latency of a real workout and cold starts; a budget alert is not set; the RipRep frontend is not pointed at the service and its CSP `connect-src` is not updated.
+
+**AI vs. my contribution:**
+- AI: wrote the Dockerfile, the ignore files, the deploy script, the `docs` switch, and the test; checked the live service.
+- Me: chose Cloud Run and Gemini embeddings, switched billing on, signed in to gcloud, ran the deploy script and the redeploy, and accepted keeping the RepDB data in a private image.

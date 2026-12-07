@@ -132,3 +132,13 @@ def test_goal_ids_become_words():
 
     assert goal_words(["lose_weight", "strength", "general_fitness"]) == ["lose weight", "strength", "general fitness"]
     assert goal_words([]) == []
+
+
+def test_api_pages_are_on_by_default_and_can_be_turned_off():
+    def check(**kw):
+        app = create_app(lambda t: "u", lambda u: None, agent_user_id, **kw)
+        client = TestClient(app)
+        return [client.get(path).status_code for path in ("/docs", "/redoc", "/openapi.json")], client.get("/api/health").status_code
+
+    assert check() == ([200, 200, 200], 200)
+    assert check(docs=False) == ([404, 404, 404], 200)

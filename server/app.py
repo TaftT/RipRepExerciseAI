@@ -57,8 +57,12 @@ def create_app(
     agent_user_id: Callable[[str], str],
     run: Callable = run_agent,
     limiter: Limiter | None = None,
+    docs: bool = True,
 ) -> FastAPI:
-    app = FastAPI(title="exerciseAI workout server")
+    # docs=False (the hosted server) removes the interactive API pages: /docs, /redoc, and /openapi.json
+    app = FastAPI(title="exerciseAI workout server",
+                  docs_url="/docs" if docs else None, redoc_url="/redoc" if docs else None,
+                  openapi_url="/openapi.json" if docs else None)
     limiter = limiter or Limiter(DAILY_LIMIT)
     origins = [o.strip() for o in os.getenv("CORS_ORIGINS", DEFAULT_ORIGINS).split(",") if o.strip()]
     app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["POST", "GET"], allow_headers=["Authorization", "Content-Type"])

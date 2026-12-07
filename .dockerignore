@@ -1,0 +1,9 @@
+# Only the folders the Dockerfile copies go into the image; everything else stays out.
+*
+!pyproject.toml
+!uv.lock
+!exerciseai/
+!server/
+!data/raw/
+**/__pycache__
+**/*.pyc
