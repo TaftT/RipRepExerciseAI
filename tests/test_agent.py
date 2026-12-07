@@ -469,5 +469,5 @@ def test_longer_workouts_get_more_rounds_and_tokens():
 
 def test_no_trace_is_written_when_trace_dir_is_none(tmp_path):
     result = run_agent("morgan", "a workout", trace_dir=None, feedback_store=MemoryFeedbackStore(),
-                       understand_fn=understood(intent="out_of_scope"))
-    assert result.trace_path is None and not list(tmp_path.iterdir())
+                       understand_fn=understood(intent="timer"))
+    assert result.outcome == "refused:timer" and result.trace_path is None and not list(tmp_path.iterdir())

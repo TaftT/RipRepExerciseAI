@@ -310,3 +310,17 @@ def test_duration_help_has_no_exercise_count_when_a_single_edit_fits():
 
     plan = [Item("push-up", "default", 2, reps=10, tempo_s=4, rest_s=60)]
     assert "change_exercise_count" not in duration_help(plan, 4)
+
+
+def test_a_failed_search_is_logged_with_its_kind_only(monkeypatch, caplog):
+    import logging
+
+    def broken(*args, **kwargs):
+        raise TimeoutError("connection details that must not be logged")
+
+    monkeypatch.setattr("exerciseai.store.search", broken)
+    profile, resolved = resolve()
+    with caplog.at_level(logging.WARNING, logger="exerciseai"):
+        call(tool_map(profile, resolved)["search_exercises"], query="squat")
+    line = caplog.records[-1].getMessage()
+    assert "where=search" in line and "error=TimeoutError" in line and "connection details" not in line

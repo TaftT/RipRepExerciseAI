@@ -779,3 +779,37 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: wrote the Dockerfile, the ignore files, the deploy script, the `docs` switch, and the test; checked the live service.
 - Me: chose Cloud Run and Gemini embeddings, switched billing on, signed in to gcloud, ran the deploy script and the redeploy, and accepted keeping the RepDB data in a private image.
+
+## Step 19: RipRep wired to the hosted server, preview test (RipRep repo, branch feat/ai-workouts)
+**What we did:** Pointed the production build of the RipRep site at the Cloud Run server and tried it on a Firebase Hosting preview channel instead of the live site. RipRep commit `4b1272a`: `NEXT_PUBLIC_AI_API_URL` in `.env.production` (a public address; the site is a static export, so it is baked in at build time), the same address in the CSP `connect-src` in `firebase.json`, and the out-of-scope line in `docs/features/F23-ai-workouts.md`. I deployed the channel `ai-test` (`riprepfit--ai-test-9cdjdndy.web.app`, expires Dec 14) and added its address to `CORS_ORIGINS` on the service.
+
+**How it works:** The channel serves the same Firebase project (sign-in, Firestore) but not the live site: `riprepfit.web.app/ai` still returns 404, because the AI branch is not merged and the live site's last release is from Nov 11. The server's CORS list allows only listed origins, so the preview address had to be added before the browser could call it.
+
+**How it was tested (real results):**
+- RipRep: `npm run build` exits 0 and the Cloud Run address is in the built files; `npm run test:unit` 315 of 315; `tsc --noEmit` clean.
+- The preview serves `/ai`, `/ai/try`, `/builder` (200). CORS preflight: allowed for the preview and both live addresses, refused (400) for another site.
+- **First real requests on the preview failed** (see Step 20): the first returned "The language model service is unavailable right now", the second "taking longer than my time limit". So no workout has yet come back through the hosted server.
+
+**AI vs. my contribution:**
+- AI: wrote the three RipRep changes, built and tested them, checked the preview and CORS from outside.
+- Me: ran the preview deploy and the CORS update, and tried the page signed in.
+
+## Step 20: model outage, a model switch, and failure logging
+**What we did:** Found why the hosted requests failed, switched the live model, and added failure logging.
+- First failure: Gemini returned `HTTP 503 "This model is currently experiencing high demand"` for `gemini-3.1-flash-lite` (chat, tool calling, JSON replies; embeddings were fine), reproduced from this machine with `check_gemini.py` more than once. The agent's retries ran out after about 61 s and it returned its safe "language model service is unavailable" reply.
+- Listed the 29 chat models the key can call and tried three with the same smoke test: `gemini-3.5-flash-lite` passed chat, tool calling and JSON replies; `gemini-2.5-flash-lite` is "no longer available to new users"; `gemma-4-26b-a4b-it` returned the same 503. The API does not say which models are free tier; `gemini-3.5-flash-lite` answered without a quota error. I did not read Google's pricing page.
+- I changed `GEMINI_LLM_MODEL` on the service to `gemini-3.5-flash-lite` (`gcloud run services update`, revision `00004`; I checked the setting afterwards).
+- Second failure: a request ran about 192 s and hit the agent's 180 s wall-clock limit (`MAX_RUN_SECONDS`).
+- Added `exerciseai/diag.py`: a warning line when a model call or a search fails (place, error type, HTTP status if any, model name; never an error message or user text) and one summary line per run (outcome, seconds, tokens, tool calls, rounds). The summary prints when `EXERCISEAI_LOG` is set (the Dockerfile sets it).
+
+**How it works:** The hosted server writes no traces on purpose (they hold the user's message), so before this its logs said nothing about why a run failed. `agent.py` and `tools.py` now call `diag.failure` where they already caught model and search errors.
+
+**How it was tested (real results):**
+- `uv run pytest -q`: 299 passed, 1 failed (`test_error_kinds_and_trace_findings`, failing before this work). New tests: the failure line has the error type and status but not the message, a run logs one summary without the user's message, a failed model call is logged and the run ends safely, a failed search is logged by kind only. I also fixed my earlier no-trace test, which used an intent that does not exist and so passed without checking what it claimed.
+- Local check with the same configuration as the server (Gemini 3.5 flash-lite, Gemini embeddings, Atlas `exercises_gemini`): case E1 passed in 40 s (`eval/results/20261207-120804-probe-gemini35.md`). So the model alone is not the cause of the 192 s request. A wrong key gave `failure where=understand error=HTTPError status=400`; a real key on a timer request gave `run outcome=refused:timer seconds=1.0 tokens=2440 ...`.
+- **Cause of the 192 s request is not established.** My main suspect is Atlas Network Access not allowing Cloud Run (each search would wait its 15 s connection timeout and fail, and the planner would keep retrying until the limit), but I have no evidence for it; the other candidates are slow Gemini calls under real load and Firestore reads. The new logging is meant to settle it.
+- Limits: the logging is not redeployed yet; one case (E1) was run on `gemini-3.5-flash-lite`, not the 11-case slice or the 51 cases, so the 50 of 51 result from Dec 5 belongs to `gemini-3.1-flash-lite` only; the model on the live server is now a different one from the one evaluated.
+
+**AI vs. my contribution:**
+- AI: reproduced the outage, listed and tested models, wrote the logging and tests, ran the local probe.
+- Me: switched the model on the service, reported the two failure messages from the site, and asked for the logging.

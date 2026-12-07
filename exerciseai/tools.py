@@ -13,7 +13,7 @@ from typing import Literal
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
 
-from . import corpus, plan_check, prescription, store
+from . import corpus, diag, plan_check, prescription, store
 from .prescription import Item
 from .profile import Profile
 from .workout_json import clean_text
@@ -75,6 +75,7 @@ def make_tools(resolved: Resolved, profile: Profile) -> list[StructuredTool]:
         try:
             rows = store.search(query[:MAX_QUERY_CHARS], top_k, where)
         except Exception as error:
+            diag.failure("search", error)
             return _json({"error": f"search failed ({type(error).__name__}); try again or use fewer calls"})
         facts = prescription.facts()
         results = [

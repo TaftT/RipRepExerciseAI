@@ -14,5 +14,5 @@ COPY server ./server
 COPY data/raw ./data/raw
 
 ENV PATH="/app/.venv/bin:$PATH" SERVER_STATE=firestore VECTOR_STORE=mongo \
-    LLM_PROVIDER=gemini EMBEDDING_PROVIDER=gemini
+    LLM_PROVIDER=gemini EMBEDDING_PROVIDER=gemini EXERCISEAI_LOG=1
 CMD exec uvicorn server.main:app --host 0.0.0.0 --port ${PORT:-8080}

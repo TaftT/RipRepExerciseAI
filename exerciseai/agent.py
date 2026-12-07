@@ -20,7 +20,7 @@ from langgraph.graph.message import add_messages
 from pydantic import BaseModel, ValidationError
 from typing_extensions import TypedDict
 
-from . import ability, corpus, llm, moves, plan_check, prescription, prompts
+from . import ability, corpus, diag, llm, moves, plan_check, prescription, prompts
 from .feedback import FeedbackStore, JsonFileFeedbackStore, PlanEntry
 from .filters import UnsupportedInjury
 from .profile import Profile, load_profile
@@ -278,6 +278,7 @@ def build_graph(ctx: RunContext):
             ctx.log("understand", error=str(error))
             return {"route": "safefail", "reason": "understand"}
         except Exception as error:
+            diag.failure("understand", error)
             ctx.log("understand", error=f"{type(error).__name__}: {error}")
             return {"route": "safefail", "reason": "llm_error"}
         for call in calls:
@@ -328,6 +329,7 @@ def build_graph(ctx: RunContext):
         try:
             reply = plan_fn(state["messages"], ctx.tools)
         except Exception as error:
+            diag.failure("plan", error)
             ctx.log("plan", error=f"{type(error).__name__}: {error}")
             return {"route": "safefail", "reason": "llm_error"}
         meta = getattr(reply, "usage_metadata", None) or {}
@@ -565,4 +567,5 @@ def run_agent(
     else:
         state = build_graph(ctx).invoke(initial, config={"recursion_limit": 80})
     path = write_trace(ctx, state, state["answer"], state["outcome"], trace_dir) if trace_dir is not None else None
+    diag.run_summary(state["outcome"], time.monotonic() - ctx.started, ctx.total_tokens, state.get("tool_calls") or 0, state.get("tool_rounds") or 0)
     return AgentResult(state["answer"], state["outcome"], path, ctx.total_tokens, round(time.monotonic() - ctx.started, 2), ctx.events, ctx.document)
