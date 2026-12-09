@@ -813,3 +813,21 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: reproduced the outage, listed and tested models, wrote the logging and tests, ran the local probe.
 - Me: switched the model on the service, reported the two failure messages from the site, and asked for the logging.
+
+## Step 21: Atlas access fixed, first hosted workout, and the final report updated
+**What we did:** Read the Cloud Run logs after the redeploy with logging (revision `00005`): every search from the hosted server failed with `ServerSelectionTimeoutError` and the run ended `safe_failure:tool_limit` after 161.6 s, so Cloud Run could not reach Atlas. I added `0.0.0.0/0` to Atlas Network Access (Cloud Run's outgoing addresses change). A request on the preview site then returned a workout. Then I updated `report/assignment14-final-report.md` and rebuilt the PDF.
+
+**How it works:** Atlas only accepts connections from addresses on its IP access list; with the list unchanged, the Mongo driver waits its 15 s server-selection timeout for each search, the planner retries, and the run stops at a limit. The open list leaves the database protected by its credentials and TLS only. The database holds only public RepDB exercise text and vectors; profiles and limits are in Firestore.
+
+**How it was tested (real results):**
+- Hosted request after the change (logs): `run outcome=answered seconds=32.1 tokens=37149 tool_calls=6 tool_rounds=5 model=gemini-3.5-flash-lite`, with no search failures after it. Before the change: `outcome=safe_failure:tool_limit seconds=161.6 tokens=35559 tool_calls=8`.
+- A local request through the web app with the same configuration answered in 39 s (37,562 tokens, 11 tool calls, 5 rounds); each Atlas search took about 0.5 s.
+- The report PDF builds (13 pages, up from 9) and its accessibility checks pass. `uv run pytest -q`: 299 passed, 1 failed (`test_error_kinds_and_trace_findings`, failing before this work).
+- **Report changes:** section 1 (code version and push state), the section 2 changes table, a new Hosting subsection in section 3 (what changed from the evaluated configuration, the two failures and their causes, the first success), a paragraph on what the hosted model receives, section 5.2 (the Gemini results), the test count, limitations and next steps (the model is not the evaluated one, Atlas open to all addresses, no notice to users about the model service, no fallback model, a billing budget alert not set), the progression, reproduction commands, and the AI-assistance section.
+- **Not verified:** the hosted daily limit across instances or restarts, cold starts, load, and whether the generated workout opened correctly in the editor on the preview site. The live model `gemini-3.5-flash-lite` has not been run on the 51 cases. The RipRep branch is not pushed or merged; exerciseAI `main` is 31 commits ahead of `origin/main` and there is no `final` tag yet.
+
+**Open before submitting:** read the report and correct anything that is not true for you (especially the statements that no billing budget alert is set and that I did not record the editor opening on the preview), commit, create the `final` tag, push `main` and the tag, and submit `assignment14-final-report.pdf`.
+
+**AI vs. my contribution:**
+- AI: read the logs, found the cause, drafted the report changes, built the PDF, wrote this entry.
+- Me: added the Atlas access entry, made the test requests, and will review and edit the report, tag, push and submit.
