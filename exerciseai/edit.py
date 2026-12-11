@@ -93,6 +93,61 @@ class EditResult:
         return bool(self.changes)
 
 
+MAX_ITEMS = 200  # moves and rests together
+DEFAULT_REP_SECONDS = 4  # the app's default time per rep, used only for the length estimate
+
+
+def draft_from_json(data: object) -> Draft:
+    """Check the workout the editor sent. Raises ValueError with a sentence that is safe to show the person."""
+    if not isinstance(data, dict):
+        raise ValueError("The workout to change is missing.")
+    title, description, paragraphs, items = (data.get(k) for k in ("title", "description", "paragraphs", "items"))
+    description = description if description is not None else ""
+    if not isinstance(title, str) or not isinstance(description, str):
+        raise ValueError("The workout needs a title.")
+    paragraphs = paragraphs if paragraphs is not None else []
+    if not isinstance(paragraphs, list) or not all(isinstance(p, str) for p in paragraphs) or len(paragraphs) > 20:
+        raise ValueError("The workout's paragraphs are not valid.")
+    if not isinstance(items, list) or not items:
+        raise ValueError("The workout has no steps to change. Ask for a new workout instead.")
+    if len(items) > MAX_ITEMS:
+        raise ValueError(f"The workout has too many steps (the limit is {MAX_ITEMS}).")
+    seen: set[str] = set()
+    for item in items:
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not 0 < len(item["id"]) <= 64:
+            raise ValueError("Every step needs an id.")
+        if item["id"] in seen:
+            raise ValueError("Two steps have the same id.")
+        seen.add(item["id"])
+        if is_rest(item):
+            if isinstance(item["rest"], bool) or not isinstance(item["rest"], int) or not 0 <= item["rest"] <= 3600:
+                raise ValueError("A rest is not valid.")
+        elif not isinstance(item.get("move"), str) or not 0 < len(item["move"]) <= 120:
+            raise ValueError("Every step needs a move name.")
+        elif not isinstance(item.get("value"), (int, float)) or isinstance(item.get("value"), bool):
+            raise ValueError("Every move needs an amount.")
+    if all(is_rest(item) for item in items):
+        raise ValueError("The workout has no moves to change.")
+    return Draft(title.strip(), (description or "").strip(), list(paragraphs), copy.deepcopy(items))
+
+
+def draft_to_json(draft: Draft) -> dict:
+    return {"title": draft.title, "description": draft.description, "paragraphs": draft.paragraphs, "items": draft.items}
+
+
+def estimate_minutes(items: list[dict]) -> float:
+    """A rough length: reps at 4 s each, timed moves and rests as written. Moves with another amount type count as 0."""
+    seconds = 0.0
+    for item in items:
+        if is_rest(item):
+            seconds += item["rest"]
+        elif item.get("type") == "reps":
+            seconds += item["value"] * DEFAULT_REP_SECONDS
+        elif item.get("type") == "seconds":
+            seconds += item["value"]
+    return round(seconds / 60, 1)
+
+
 def parse_operations(text: str) -> tuple[list[Operation], list[str]]:
     """Read the model's reply: {"operations": [...]}. A bad operation is reported and skipped, not fatal."""
     text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())

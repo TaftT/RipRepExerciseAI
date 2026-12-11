@@ -177,3 +177,30 @@ def test_replies_that_are_not_operations_are_reported():
 
 def test_blocked_steps_names_moves_the_current_limits_forbid():
     assert blocked_steps(draft(), EXERCISES, check) == [("b", "loads the knee (injury level: avoid)")]
+
+
+def test_a_workout_from_the_editor_is_checked():
+    from exerciseai.edit import draft_from_json
+
+    good = {"title": "t", "description": "", "paragraphs": [], "items": [{"id": "a", "move": "Squat", "type": "reps", "value": 5}]}
+    assert draft_from_json(good).items == good["items"]
+    for bad in (None, {**good, "title": 5}, {**good, "items": []}, {**good, "items": [{"id": "r", "rest": 5}]},
+                {**good, "items": [{"id": "a", "move": "Squat", "type": "reps", "value": True}]},
+                {**good, "items": [{"move": "Squat", "type": "reps", "value": 5}]},
+                {**good, "items": [{"id": "r", "rest": -5}, good["items"][0]]}):
+        try:
+            draft_from_json(bad)
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted {bad}")
+
+
+def test_length_estimate_counts_reps_at_four_seconds_and_skips_other_amounts():
+    from exerciseai.edit import estimate_minutes
+
+    assert estimate_minutes([
+        {"id": "a", "move": "Squat", "type": "reps", "value": 15},
+        {"id": "r", "rest": 30},
+        {"id": "b", "move": "Plank", "type": "seconds", "value": 30},
+        {"id": "c", "move": "Run", "type": "distance", "value": 2},
+    ]) == 2.0
