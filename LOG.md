@@ -831,3 +831,18 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: read the logs, found the cause, drafted the report changes, built the PDF, wrote this entry.
 - Me: added the Atlas access entry, made the test requests, and will review and edit the report, tag, push and submit.
+
+## Step 22: Edit endpoint (operations, route, evaluation cases)
+**What we did:** Added a way to change a workout the person is looking at: `exerciseai/edit.py` (operations the code applies), `exerciseai/edit_agent.py` (`run_edit`), `POST /api/workout/edit` in `server/app.py`, and an edit evaluation (`eval/edit_cases.json`, `exerciseai/edit_eval.py`, `run_edit_eval.py`) with 8 cases.
+
+**How it works:** The model never rewrites the workout. It reads the numbered steps and proposes operations (remove, replace, add, set amount, set section, set text); code applies them to a copy, so untouched steps come back exactly as sent and every new move is checked against the person's limits and the data. The route uses the same sign-in, daily limit and one-at-a-time rule as `/api/workout`. The eval start workouts are written with exercise ids only.
+
+**How it was tested (real results):**
+- `uv run pytest -q`: 349 passed, 1 failed (`test_error_kinds_and_trace_findings`, failing before this work).
+- Edit evaluation, `eval/results/20261211-130625-edit.md`: 8 cases x 3 runs, all 24 passed, on **Gemma-4-26B-A4B (the default in this checkout's config), not the `gemini-3.5-flash-lite` the hosted server uses**. The three runs of a case had identical token counts, so the repeats add little; they are not independent samples.
+- The first run of the same cases (24 runs, results file deleted after the fix) failed 6: X4 ("Change my Cable Thing to 20 reps") was classed as `feedback` and refused, and my `kept` check wrongly failed when no workout was returned (also X5). I checked the classifier with a few messages: "That was too hard, make it easier" also came back as `feedback`. Fix: `feedback` is no longer a refused intent in `run_edit`, and `kept` passes when no workout comes back. The cases were not changed to fit the result.
+- Not verified: the hosted model on these cases, whether the replacements are good workouts (checks cover limits, equipment, length and preserved steps, not quality), behaviour under load.
+
+**AI vs. my contribution:**
+- AI: designed and wrote the operations code, loop, route, cases and checks, ran the evaluation, found and fixed the feedback refusal.
+- Me: chose the operations design, approved each slice, and set what the edit feature may and may not do.

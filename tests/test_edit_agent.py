@@ -133,7 +133,7 @@ def test_length_is_reported_before_and_after():
     assert meta["minutes_before"] > meta["minutes_after"]
 
 
-@pytest.mark.parametrize("intent", ["medical", "nutrition", "timer", "exercise_question", "feedback"])
+@pytest.mark.parametrize("intent", ["medical", "nutrition", "timer", "exercise_question"])
 def test_requests_that_are_not_edits_are_refused_without_asking_the_planner(intent):
     script = Script()
     result = run(script, intent=intent)

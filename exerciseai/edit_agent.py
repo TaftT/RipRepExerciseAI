@@ -33,7 +33,9 @@ from .understand import UnderstandError
 MAX_EDIT_ROUNDS = 5  # rounds of searching; an edit needs far less than a whole workout
 MAX_EDIT_RETRIES = 1  # one chance to fix refused operations
 SEARCH_TOOLS = ("search_exercises", "get_exercise_details")
-REFUSED_INTENTS = ("medical", "nutrition", "timer", "exercise_question", "feedback")
+# "feedback" is not refused here: people say "that was too hard, make it easier" or "change X to 20 reps" in the editor,
+# and the classifier files those under feedback (found by the X4 edit evaluation case)
+REFUSED_INTENTS = ("medical", "nutrition", "timer", "exercise_question")
 
 
 def describe_step(item: dict, exercises: dict[str, dict], blocked: dict[str, str]) -> str:
