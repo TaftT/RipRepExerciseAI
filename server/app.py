@@ -13,6 +13,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from exerciseai.agent import MAX_MESSAGE_CHARS, run_agent
+from exerciseai.edit import draft_from_json
+from exerciseai.edit_agent import run_edit
 from exerciseai.profile import Profile
 
 from .errors import ProfileProblem
@@ -23,6 +25,11 @@ DEFAULT_ORIGINS = "http://localhost:3000,http://localhost:3100,https://riprepfit
 
 class WorkoutRequest(BaseModel):
     message: str
+
+
+class EditRequest(BaseModel):
+    message: str
+    workout: dict
 
 
 class Limiter:
@@ -56,6 +63,7 @@ def create_app(
     load_profile: Callable[[str], Profile],
     agent_user_id: Callable[[str], str],
     run: Callable = run_agent,
+    edit: Callable = run_edit,
     limiter: Limiter | None = None,
     docs: bool = True,
 ) -> FastAPI:
@@ -93,6 +101,26 @@ def create_app(
         limiter.start(uid)
         try:
             return run(agent_user_id(uid), body.message, profile=profile).to_json()
+        finally:
+            limiter.finish(uid)
+
+    @app.post("/api/workout/edit")
+    def workout_edit(body: EditRequest, uid: str = Depends(current_uid)) -> dict:
+        if not body.message.strip():
+            raise HTTPException(422, "Write what you want changed.")
+        if len(body.message) > MAX_MESSAGE_CHARS:
+            raise HTTPException(422, f"Keep the request under {MAX_MESSAGE_CHARS} characters.")
+        try:
+            draft_from_json(body.workout)  # a bad workout is the sender's problem and does not use up a request
+        except ValueError as problem:
+            raise HTTPException(422, str(problem)) from None
+        try:
+            profile = load_profile(uid)
+        except ProfileProblem as problem:
+            raise HTTPException(404, problem.message) from None
+        limiter.start(uid)
+        try:
+            return edit(agent_user_id(uid), body.message, body.workout, profile=profile).to_json()
         finally:
             limiter.finish(uid)
 

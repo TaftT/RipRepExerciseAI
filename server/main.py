@@ -8,6 +8,7 @@ import os
 from functools import partial
 
 from exerciseai.agent import run_agent
+from exerciseai.edit_agent import run_edit
 
 from . import firebase
 from .app import DAILY_LIMIT, create_app
@@ -19,6 +20,7 @@ if os.getenv("SERVER_STATE", "local").strip().lower() == "firestore":
     app = create_app(
         firebase.verify_token, firebase.load_profile, firebase.agent_user_id,
         run=partial(run_agent, feedback_store=FirestoreFeedbackStore(_db), trace_dir=None),
+        edit=partial(run_edit, trace_dir=None),
         limiter=FirestoreLimiter(_db, DAILY_LIMIT),
         docs=False,
     )

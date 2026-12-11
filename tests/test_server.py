@@ -14,7 +14,7 @@ class FakeResult:
         return {"workouts": [], "meta": {"outcome": "answered"}}
 
 
-def make(profile="ok", run=None, limiter=None):
+def make(profile="ok", run=None, limiter=None, edit=None):
     calls = []
 
     def verify(token):
@@ -31,7 +31,11 @@ def make(profile="ok", run=None, limiter=None):
             raise ProfileProblem(profile)
         return Profile(user_id="x", age=30, weight_kg=70)
 
-    app = create_app(verify, load, agent_user_id, run or fake_run, limiter)
+    def fake_edit(user_id, message, workout, *, profile):
+        calls.append((user_id, message, workout))
+        return FakeResult()
+
+    app = create_app(verify, load, agent_user_id, run or fake_run, edit or fake_edit, limiter)
     return TestClient(app), calls
 
 
@@ -142,3 +146,38 @@ def test_api_pages_are_on_by_default_and_can_be_turned_off():
 
     assert check() == ([200, 200, 200], 200)
     assert check(docs=False) == ([404, 404, 404], 200)
+
+
+WORKOUT = {"title": "Day", "items": [{"id": "a", "type": "reps", "move": "Squat", "value": 10}]}
+
+
+def test_edit_runs_with_the_workout_and_requires_login():
+    client, calls = make()
+    body = {"message": "shorter", "workout": WORKOUT}
+    assert client.post("/api/workout/edit", json=body).status_code == 401
+    response = client.post("/api/workout/edit", json=body, headers=GOOD)
+    assert response.status_code == 200 and response.json()["meta"]["outcome"] == "answered"
+    user_id, message, workout = calls[0]
+    assert user_id == agent_user_id("UidABC123") and message == "shorter" and workout == WORKOUT
+
+
+@pytest.mark.parametrize("body", [
+    {"message": " ", "workout": WORKOUT},
+    {"message": "x" * 5000, "workout": WORKOUT},
+    {"message": "shorter", "workout": {"title": "Day", "items": []}},
+    {"message": "shorter", "workout": {"title": "Day", "items": [{"id": "a"}]}},
+])
+def test_bad_edit_requests_are_422_and_use_no_request(body):
+    limiter = Limiter(1)
+    client, calls = make(limiter=limiter)
+    assert client.post("/api/workout/edit", json=body, headers=GOOD).status_code == 422
+    assert calls == [] and limiter.used == {}
+
+
+def test_edit_shares_the_daily_limit_and_profile_errors():
+    client, calls = make(limiter=Limiter(1))
+    ok = {"message": "shorter", "workout": WORKOUT}
+    assert client.post("/api/workout/edit", json=ok, headers=GOOD).status_code == 200
+    assert client.post("/api/workout", json={"message": "hi"}, headers=GOOD).status_code == 429
+    client, _ = make(profile="Fill in your profile first.")
+    assert client.post("/api/workout/edit", json=ok, headers=GOOD).status_code == 404
