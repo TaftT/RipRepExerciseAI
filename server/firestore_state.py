@@ -33,6 +33,15 @@ def next_usage(doc: dict | None, now: float, daily_limit: int) -> dict:
     return {"day": day, "count": count + 1, "busy_until": now + BUSY_SECONDS}
 
 
+def usage_of(doc: dict | None, now: float, daily_limit: int) -> dict:
+    """Today's count from a usage document, in the shape `/api/usage` returns."""
+    from .app import usage_report
+
+    day = int(now // 86400)
+    doc = doc or {}
+    return usage_report(doc.get("count", 0) if doc.get("day") == day else 0, daily_limit, day)
+
+
 class FirestoreLimiter:
     """Same start/finish interface as server.app.Limiter, but the counts live in Firestore."""
 
@@ -51,6 +60,10 @@ class FirestoreLimiter:
 
     def finish(self, uid: str) -> None:
         self.db.collection(USAGE).document(uid).set({"busy_until": 0}, merge=True)
+
+    def usage(self, uid: str) -> dict:
+        snapshot = self.db.collection(USAGE).document(uid).get()
+        return usage_of(snapshot.to_dict() if snapshot.exists else None, self.clock(), self.daily_limit)
 
 
 class FirestoreFeedbackStore:

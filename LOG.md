@@ -846,3 +846,16 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: designed and wrote the operations code, loop, route, cases and checks, ran the evaluation, found and fixed the feedback refusal.
 - Me: chose the operations design, approved each slice, and set what the edit feature may and may not do.
+
+## Step 23: Usage counter route
+**What we did:** Added `GET /api/usage` (signed-in) returning `used`, `limit`, `remaining` and `resetsAt` for today, from both the in-memory and the Firestore limiter. The website shows "N of 20 AI requests left today" in the AI sheet and stops sending at zero.
+
+**How it works:** The daily count already existed for the limit; the route only reads it. The count starts over at UTC midnight, so the website shows the time until then, not a clock time.
+
+**How it was tested (real results):**
+- `uv run pytest tests/test_server.py tests/test_firestore_state.py -q`: 35 passed (new: the count goes down after a create and an edit, resets on a new day, needs a token; the Firestore reading of a usage document).
+- Website side: 3 unit tests and 2 Playwright tests against a stubbed server. Not verified: the route on the deployed server (not deployed yet).
+
+**AI vs. my contribution:**
+- AI: wrote the route, limiter methods, tests and the website counter.
+- Me: asked for the counter and the limit's behaviour.

@@ -181,3 +181,15 @@ def test_edit_shares_the_daily_limit_and_profile_errors():
     assert client.post("/api/workout", json={"message": "hi"}, headers=GOOD).status_code == 429
     client, _ = make(profile="Fill in your profile first.")
     assert client.post("/api/workout/edit", json=ok, headers=GOOD).status_code == 404
+
+
+def test_usage_counts_down_and_resets_at_utc_midnight():
+    now = [3 * 86400 + 100]
+    client, _ = make(limiter=Limiter(3, clock=lambda: now[0]))
+    assert client.get("/api/usage").status_code == 401
+    assert client.get("/api/usage", headers=GOOD).json() == {"used": 0, "limit": 3, "remaining": 3, "resetsAt": 4 * 86400}
+    client.post("/api/workout", json={"message": "a"}, headers=GOOD)
+    client.post("/api/workout/edit", json={"message": "b", "workout": {"title": "t", "items": [{"id": "a", "move": "x", "type": "reps", "value": 5}]}}, headers=GOOD)
+    assert client.get("/api/usage", headers=GOOD).json()["remaining"] == 1
+    now[0] += 86400
+    assert client.get("/api/usage", headers=GOOD).json()["remaining"] == 3

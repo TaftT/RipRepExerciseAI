@@ -102,3 +102,11 @@ def test_feedback_store_ignores_damaged_data_and_bad_ids():
     assert store.history("u-abc") == [] and store.last_plan("u-abc") == []
     with pytest.raises(ValueError):
         store.history("../etc")
+
+
+def test_usage_of_reads_today_only():
+    from server.firestore_state import usage_of
+
+    assert usage_of(None, 5 * DAY + 1, 20) == {"used": 0, "limit": 20, "remaining": 20, "resetsAt": 6 * DAY}
+    assert usage_of({"day": 5, "count": 7}, 5 * DAY + 1, 20)["remaining"] == 13
+    assert usage_of({"day": 4, "count": 7}, 5 * DAY + 1, 20)["used"] == 0

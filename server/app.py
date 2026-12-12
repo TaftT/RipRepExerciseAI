@@ -57,6 +57,17 @@ class Limiter:
         with self.lock:
             self.busy.discard(uid)
 
+    def usage(self, uid: str) -> dict:
+        day = int(self.clock() // 86400)
+        with self.lock:
+            seen_day, count = self.used[uid]
+        return usage_report(count if seen_day == day else 0, self.daily_limit, day)
+
+
+def usage_report(used: int, limit: int, day: int) -> dict:
+    """What the website shows: requests used and left today, and when the count starts over (UTC midnight)."""
+    return {"used": used, "limit": limit, "remaining": max(limit - used, 0), "resetsAt": (day + 1) * 86400}
+
 
 def create_app(
     verify_token: Callable[[str], str],
@@ -87,6 +98,10 @@ def create_app(
     @app.get("/api/health")
     def health() -> dict:
         return {"ok": True}
+
+    @app.get("/api/usage")
+    def usage(uid: str = Depends(current_uid)) -> dict:
+        return limiter.usage(uid)
 
     @app.post("/api/workout")
     def workout(body: WorkoutRequest, uid: str = Depends(current_uid)) -> dict:
