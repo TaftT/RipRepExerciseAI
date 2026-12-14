@@ -1,3 +1,6 @@
+import threading
+import time
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -118,8 +121,8 @@ def test_a_failed_run_releases_the_user():
         raise RuntimeError("model down")
 
     client, _ = make(run=boom, limiter=limiter)
-    with pytest.raises(RuntimeError):
-        client.post("/api/workout", json={"message": "hi"}, headers=GOOD)
+    response = client.post("/api/workout", json={"message": "hi"}, headers=GOOD)
+    assert response.status_code == 500 and "model down" not in response.text  # the cause stays in the log
     assert limiter.busy == set()
 
 
@@ -193,3 +196,45 @@ def test_usage_counts_down_and_resets_at_utc_midnight():
     assert client.get("/api/usage", headers=GOOD).json()["remaining"] == 1
     now[0] += 86400
     assert client.get("/api/usage", headers=GOOD).json()["remaining"] == 3
+
+
+def test_a_job_is_started_then_polled_to_its_result():
+    client, calls = make()
+    start = client.post("/api/jobs", json={"kind": "create", "message": "hi"}, headers=GOOD)
+    assert start.status_code == 202 and set(start.json()) >= {"id", "status", "position"}
+    job_id = start.json()["id"]
+    for _ in range(100):
+        polled = client.get(f"/api/jobs/{job_id}", headers=GOOD).json()
+        if polled["status"] == "done":
+            break
+        time.sleep(0.05)
+    assert polled["status"] == "done" and polled["result"]["meta"]["outcome"] == "answered" and len(calls) == 1
+    assert client.get("/api/jobs/nope", headers=GOOD).status_code == 404
+    assert client.get(f"/api/jobs/{job_id}").status_code == 401
+
+
+@pytest.mark.parametrize("body", [
+    {"kind": "edit", "message": "shorter"},
+    {"kind": "create", "message": "hi", "workout": WORKOUT},
+    {"kind": "other", "message": "hi"},
+    {"kind": "create", "message": " "},
+])
+def test_bad_job_requests_are_422_and_use_no_request(body):
+    limiter = Limiter(1)
+    client, calls = make(limiter=limiter)
+    assert client.post("/api/jobs", json=body, headers=GOOD).status_code == 422
+    assert calls == [] and limiter.used == {}
+
+
+def test_a_job_can_be_cancelled_and_the_daily_limit_stops_a_new_one():
+    gate = threading.Event()
+
+    def slow(user_id, message, *, profile):
+        gate.wait(5)
+        return FakeResult()
+
+    client, _ = make(run=slow, limiter=Limiter(1))
+    job_id = client.post("/api/jobs", json={"kind": "create", "message": "hi"}, headers=GOOD).json()["id"]
+    assert client.post("/api/jobs", json={"kind": "create", "message": "again"}, headers=GOOD).status_code == 429
+    assert client.delete(f"/api/jobs/{job_id}", headers=GOOD).status_code == 200
+    gate.set()

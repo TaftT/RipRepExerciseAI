@@ -42,11 +42,11 @@ foreach ($name in $Secrets) {
 }
 
 Write-Host "4/4 build and deploy (a few minutes)"
-$vars = @($Plain + @($Optional | Where-Object { $values[$_] }) | ForEach-Object { "$_=$($values[$_])" }) + "CORS_ORIGINS=https://riprepfit.web.app,https://riprepfit.firebaseapp.com" + "AI_DAILY_LIMIT=20"
+$vars = @($Plain + @($Optional | Where-Object { $values[$_] }) | ForEach-Object { "$_=$($values[$_])" }) + "CORS_ORIGINS=https://riprepfit.web.app,https://riprepfit.firebaseapp.com" + "AI_DAILY_LIMIT=5"
 $secretMap = ($Secrets | ForEach-Object { "$_=${_}:latest" }) -join ","
 # "^#^" tells gcloud to split the variables on "#", because the CORS list contains commas
 Run run deploy $Service --source . --project $Project --region $Region `
     --service-account $AccountEmail --allow-unauthenticated `
-    --timeout 300 --max-instances 2 --concurrency 4 --cpu 1 --memory 1Gi `
+    --timeout 300 --max-instances 1 --concurrency 40 --no-cpu-throttling --cpu 1 --memory 1Gi `
     --set-env-vars ("^#^" + ($vars -join "#")) --set-secrets $secretMap
 Write-Host "done. Check it with: curl (gcloud run services describe $Service --region $Region --project $Project --format 'value(status.url)')/api/health"

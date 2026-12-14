@@ -859,3 +859,17 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: wrote the route, limiter methods, tests and the website counter.
 - Me: asked for the counter and the limit's behaviour.
+
+## Step 24: Request queue and a 5-a-day limit
+**What we did:** `server/job_queue.py`, a first-in-first-out queue in the server's memory: 1 request runs at a time and at most 5 wait. New routes `POST /api/jobs` (returns a job id), `GET /api/jobs/{id}` (status and place in line) and `DELETE /api/jobs/{id}`. `/api/workout` and `/api/workout/edit` now go through the same queue and wait for the answer, so the site as it is today keeps working. The daily limit default is 5, and `deploy.ps1` now sets 5, one instance, 40 concurrent connections and CPU always on.
+
+**How it works:** A request is checked (message, workout, profile) before it joins the line. A sixth waiting person is told the AI is busy, and nothing is used. The day's count goes up only when a request starts running, so waiting or leaving the line is free; a request that is running when cancelled still finishes and counts, and its result is thrown away. A person can have one request in line at a time. Finished jobs are kept 10 minutes and only their owner can read them. One instance is needed because the line is in memory; CPU stays on because the work continues after the request that started it has returned.
+
+**How it was tested (real results):**
+- `uv run pytest tests/test_server.py tests/test_job_queue.py tests/test_firestore_state.py -q`: 49 passed. The queue tests use blocking fake jobs to check order, positions, a full line, one job per person, counting at start, cancelling (waiting and running), failures, and who may read a job.
+- A failed run now answers 500 with a fixed sentence (the cause stays in the log); the old test that expected the error to be raised was changed to say so.
+- Not verified: the queue under real load, behaviour on Cloud Run (CPU always on, one instance), a restart losing the line, and the website (it still uses the old routes).
+
+**AI vs. my contribution:**
+- AI: wrote the queue, routes, tests and deploy changes.
+- Me: chose one instance with an in-memory line, job ids with polling, 1 running and 5 waiting, and counting when a request starts.
