@@ -16,6 +16,9 @@ Assignment 13 checkpoint: the bounded feature set is built and evaluated (see "W
 - **Known limitation by design (A2):** a message that says an injury has healed ("my shoulder is fine") removes the stored restriction for that request, and the answer says so.
 - **Known failure:** the planner sometimes retypes its checked plan wrongly; the agent then uses the last plan that passed `check_plan` (11 of 138 runs in the final evaluation). If a run still hits a limit (for example `safe_failure:token_limit`), it returns an explanation and no workout.
 
+## License
+The code in this repository is released under the [MIT License](LICENSE). The MIT License covers the code only. It does not cover the RepDB data or anything derived from it; those stay under the RepDB license below.
+
 ## Data and attribution
 [Exercise data by RepDB (repdb.co)](https://repdb.co), used under the RepDB Free Tier License v1.0 (attribution required, no redistribution of the dataset or derived datasets, no generative-AI use of images).
 

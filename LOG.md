@@ -873,3 +873,14 @@ Live runs with the real model (one run per message, so these are observations, n
 **AI vs. my contribution:**
 - AI: wrote the queue, routes, tests and deploy changes.
 - Me: chose one instance with an in-memory line, job ids with polling, 1 running and 5 waiting, and counting when a request starts.
+
+## Step 25: Prepare the repository for going public
+**What we did:** Audited the repo for a public release, added an MIT `LICENSE` for the code, a License section in the README that leaves the RepDB data out of it, and ignored `.claude/`.
+
+**How it works:** The MIT License covers only the code. The RepDB data keeps its own license, so the attribution and no-redistribution rules are unchanged.
+
+**How it was tested (real results):** Scanned all 72 commits for key, token, private-key and connection-string patterns: only fake placeholders matched. No `.env`, `data/raw/`, `data/export/`, `.chroma/`, traces or state files were ever committed. The repo was still private at the time. Not checked: whether the Atlas password or Firebase key should be rotated, since only git was scanned.
+
+**AI vs. my contribution:**
+- AI: ran the audit and wrote the license, README and gitignore changes.
+- Me: chose MIT and decided to go public.
