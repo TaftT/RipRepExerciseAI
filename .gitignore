@@ -24,3 +24,6 @@ eval/runs/
 
 # Built report PDFs (rebuild with report/build_report.py; submit the PDF on Canvas)
 report/*.pdf
+
+# Working notes kept locally, not published
+LOG.md
